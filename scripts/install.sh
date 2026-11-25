@@ -12,7 +12,10 @@ REPO="jc33654/cubi"
 DEST="$HOME/Applications/Cubi.app"
 # What a genuine build must satisfy: the bundle id and the SHA-1 of the cubi-dev signing
 # certificate. Regenerating the certificate (make cert) means changing this line too.
-REQUIREMENT='identifier "cc.dotdot.cubi" and certificate leaf = H"902124bf301876614e89d5ea26b874c6d0487189"'
+# v0.3.0 moved to a new cubi-dev (valid until 2036-11-22) and accepts the old one (902124…,
+# signed up to v0.2.x) as well, so main and the latest release never disagree during a release
+# and an older CUBI_VERSION still installs. Drop the old hash in the next release.
+REQUIREMENT='identifier "cc.dotdot.cubi" and (certificate leaf = H"23b47f29280d4fcdb9cd84978b70a75fe73fb161" or certificate leaf = H"902124bf301876614e89d5ea26b874c6d0487189")'
 
 main() {
   if [ "$(uname -s)" != "Darwin" ]; then

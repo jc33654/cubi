@@ -45,12 +45,21 @@ jobs:
       # Unpack the zip we are about to publish and check it the way install.sh will: the
       # requirement (bundle id + certificate hash) is read from install.sh so there is one source.
       - name: Verify the artefact the way install.sh will
+        env:
+          SIGNING_LEAF: 23b47f29280d4fcdb9cd84978b70a75fe73fb161 # SHA-1 of the cubi-dev in the secrets, valid until 2036-11-22
         run: |
           set -euo pipefail
           REQUIREMENT="$(sed -n "s/^REQUIREMENT='\(.*\)'$/\1/p" scripts/install.sh)"
           [ -n "$REQUIREMENT" ]
           ditto -x -k build/Cubi.zip "$RUNNER_TEMP/unpacked"
           codesign --verify --strict -R="$REQUIREMENT" "$RUNNER_TEMP/unpacked/Cubi.app"
+          # install.sh also accepts the previous certificate; a release itself must be signed with
+          # the current one, so stale secrets fail here instead of on the certificate's expiry.
+          case "$REQUIREMENT" in *"certificate leaf = H\"$SIGNING_LEAF\""*) ;; *)
+            echo "install.sh's REQUIREMENT does not include SIGNING_LEAF $SIGNING_LEAF" >&2
+            exit 1 ;;
+          esac
+          codesign --verify --strict -R="identifier \"cc.dotdot.cubi\" and certificate leaf = H\"$SIGNING_LEAF\"" "$RUNNER_TEMP/unpacked/Cubi.app"
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/unpacked/Cubi.app/Contents/Info.plist")"
           if [ "$VERSION" != "${GITHUB_REF_NAME#v}" ]; then
             echo "bundle says $VERSION but the tag is $GITHUB_REF_NAME" >&2

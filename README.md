@@ -199,6 +199,14 @@ open ~/Applications/Cubi.app
 
 一個 HTML 面板加一張指令表就是一個套件，放在 `~/Library/Application Support/cubi/plugins/<id>/`，從選單打開；還能在每個 session 的資訊窗掛一塊自己的內容。面板的 JavaScript 只能呼叫表裡的指令，每個參數都有型別，不經 shell。從 [自建套件指南](docs/plugins/guide.md) 開始，約 10 分鐘做出第一個；逐欄位規格與相容承諾在 [docs/plugins/reference.md](docs/plugins/reference.md)，要讓 Claude Code 幫忙寫就貼 [提示範本](docs/plugins/claude-prompt.md)。內建的 sprint 套件（Jira 工單、估點與實際、時數、回顧圖表）說明在 [docs/plugins/sprint/README.md](docs/plugins/sprint/README.md)。接其他 agent 的 agent 套件還在實驗中，只能監看。
 
+**背景服務（實驗中，預設關）**：套件可以帶一個常駐的背景程式（manifest 的 `service`），在設定頁那個套件的卡片打開「背景服務」才會啟動。它可以在島上顯示一行通知、在螢幕右下角叫出圓形 Cubi 提醒（敲門、觸電、震動，可附一句話），面板也能跟它對話。背景程式的權限（例如區域網路）算它自己的，不沿用 Cubi 的。規格在 [reference.md](docs/plugins/reference.md) 的「背景服務」一節。
+
+**LAN Nudge 套件**：同一個區域網路的 Mac 互戳，提醒由 Cubi 呈現，可以跟 LAN Nudge App 互通。放在另一個 repo：`jc33654/cubi-lan-nudge`（**尚未公開**，連結會在公開後補上）。需要 Cubi 0.3.0 以上；下面這行指令要等那個 repo 公開、第一個 Release 發佈後才能用，在那之前會失敗：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-lan-nudge/main/scripts/install.sh | bash
+```
+
 ## 解除安裝
 
 1. 設定頁按 **解除安裝…**（或 `cubi --uninstall-hooks`）：移除 Cubi 的 hook 條目、還原 `statusLine`。

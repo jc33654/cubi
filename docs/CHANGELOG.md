@@ -1,5 +1,33 @@
 # 更新紀錄
 
+## v0.3.0（未發佈）
+
+距上一版 v0.2.0 的變化。跟 LAN Nudge 套件（`jc33654/cubi-lan-nudge`）的第一個 Release 一起發。
+
+### 新功能
+
+- **套件的背景服務**（實驗中，預設關）：
+  - manifest 新增 `service` 欄位，套件可以帶一個常駐程式。在設定頁那個套件的卡片打開「背景服務」才會啟動，設定頁也顯示它的狀態。
+  - 它的權限（例如區域網路）算它自己的，不沿用 Cubi 的。
+  - 異常結束會等一下再重啟，10 分鐘內失敗 5 次就停下；正常結束不重啟。
+- **背景服務的提醒**：
+  - 島上一行通知（標題加套件名稱），同一個服務 5 秒最多一則。
+  - 螢幕右下角的圓形 Cubi：敲門像乒乓球彈進來、觸電從右邊滾進來（✕ 眼加黃光）、震動從右緣探頭。白色對話泡泡寫著誰、附帶的一句話（最多 60 字）與套件名稱，配音效；服務可以指定顏色（島上機器人的調色盤）與顯示幾秒。
+  - 超～醒目：巨大的 Cubi 滾到螢幕中央做表情再滾出去。Cubi 不另外限制次數、也不問收到的人願不願意：要不要送由套件自己把關（例如收的人在套件裡先同意）。一次只會有一張，跟一般提醒一樣。
+  - 開了「減少動態效果」時不動；閃動每秒最多 2 次；螢幕鎖定或休眠時立刻收掉。
+- **面板跟背景服務對話**：`service.call`、`service.state` 與 `cubiservicestate` 事件，見 [plugins/reference.md](plugins/reference.md)。
+- **LAN Nudge 套件**（另外安裝）：同一個區域網路的 Mac 互戳，可以跟 LAN Nudge App 互通。在 `jc33654/cubi-lan-nudge`，安裝方式見 [README](../README.md) 的「插件」。
+- `cubi --validate-plugin` 也檢查 `service` 的執行檔。
+
+### 開發
+
+- `--render-panel <id> <png> --with-service`：離線面板截圖時連同背景服務一起跑（服務會收到 `CUBI_RENDER=1`）。
+- `--render-island service-notice`、`service-overlay-<effect>[-loud]`：預覽提醒，可以用 `CUBI_RENDER_*` 環境變數指定內容、時間點與背景。
+
+### 相容
+
+- 舊版 Cubi 讀到 `service` 只警告、不啟動。`service` 與面板的 `service.*` 都是 experimental，之後的版本可能改變。
+
 ## v0.2.0
 
 距上一版 v0.1.0（2026-11-02）的變化。

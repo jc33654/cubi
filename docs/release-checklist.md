@@ -7,6 +7,20 @@
 - 本機有 `cubi-dev` 憑證：`make cert` 印出 `identity 'cubi-dev' found`。
 - GitHub repo 的 Settings → Secrets and variables → Actions 有 `CUBI_CERT_P12` 與 `CUBI_CERT_PASSWORD`。
 
+## 跟 LAN Nudge 套件一起發（v0.3.0）
+
+v0.3.0 跟 `jc33654/cubi-lan-nudge` 的第一個 Release 一起發，照這個順序。發之前那個 repo 要先公開，並把 Cubi README「插件」一節與 CHANGELOG 裡的 repo 名稱換成連結。本機試裝（下面「4. 本機試裝這個 zip」那一節）時先放套件、再 `make run`：反過來 Cubi 會照舊的套件清單啟動。
+
+1. **先發套件**，照套件 repo README 的「發佈」。
+   - 發之前：`scripts/install.sh` 的 `REQUIREMENT` 已經填好（不是 `''`）。
+   - 發完：Actions 的 release log 裡「The tag is on main and upstream's pinned tag is present」這一步通過（看得到 `origin/main`，upstream 的 tag 解得出 commit）；Release 頁有 `lan-nudge.zip` 與 `lan-nudge.zip.sha256`。
+   - 在 Release 頁編輯 notes（自動產生的），第一行加上「需要 Cubi 0.3.0 以上（跟這版同時發佈）」。
+   - 跟下一步的 Cubi 0.3.0 在同一段時間連著發，中間不要隔天：在 Cubi 發版前裝了套件的人，舊版 Cubi 只會警告、不啟動它。
+2. **再發 Cubi**：照下面 1–8。
+3. **從網路裝一次套件**：Cubi 0.3.0 從網路裝好之後，跑套件 README 的一行安裝指令；重開 Cubi，在設定頁 LAN Nudge 卡片打開背景服務，面板出現「先取一個名字」。
+4. **告訴作者**：把套件 repo 的網址給 LAN Nudge 作者，請他加進他的 README。
+5. **關掉給作者的 PR**：charliemail/lan-nudge#1。
+
 ## 1. 版本號與工作樹
 
 ```sh

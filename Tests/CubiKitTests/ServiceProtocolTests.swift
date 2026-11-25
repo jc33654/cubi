@@ -174,8 +174,8 @@ private let forbidden = "不能有控制字元、換行或文字方向控制字�
     do { let got = empty.finish(); #expect(got == []) }
 }
 
-// F65 (review of batch 65): the island names the plugin (its name is "LAN Nudge" in the author repo's
-// cubi-plugin/lan-nudge/manifest.json), and one service gets one notice per noticeInterval.
+// F65 (review of batch 65): the island names the plugin (its name is "LAN Nudge" in lan-nudge/manifest.json
+// of jc33654/cubi-lan-nudge), and one service gets one notice per noticeInterval.
 @Test func aNoticeNamesItsPluginAndComesAtMostOncePerInterval() {
     let knock = P.sounds.sorted()[0], plugin = "LAN Nudge"
     // Two lines, whatever the service says: the second is the plugin's name, not something it wrote.

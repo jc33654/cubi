@@ -1,8 +1,8 @@
 import Foundation
 import Security
 
-/// Plugin secrets in the login keychain, one item per (plugin, key). The self-signed
-/// signing certificate keeps the ACL stable across rebuilds.
+/// Plugin secrets in the login keychain, one item per (plugin, key). macOS asks for access to
+/// an item again after every rebuild, even one signed with the same certificate.
 enum Keychain {
     static let service = "cc.dotdot.cubi"
 

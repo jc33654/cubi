@@ -5,7 +5,7 @@
 ## 0. 前提（只要確認一次）
 
 - 本機有 `cubi-dev` 憑證：`make cert` 印出 `identity 'cubi-dev' found`。
-- GitHub repo 的 Settings → Secrets and variables → Actions 有 `CUBI_CERT_P12` 與 `CUBI_CERT_PASSWORD`。
+- GitHub repo 的 Settings → Secrets and variables → Actions 有 `CUBI_CERT_P12` 與 `CUBI_CERT_PASSWORD`，而且是 `.github/workflows/release.yml` 裡 `SIGNING_LEAF` 那張憑證匯出的（換過憑證就要重新匯出、更新這兩個）。不是那張的話，`release` workflow 的驗證步驟會失敗，不會發出去。
 
 ## 跟 LAN Nudge 套件一起發（v0.3.0）
 
@@ -20,6 +20,7 @@ v0.3.0 跟 `jc33654/cubi-lan-nudge` 的第一個 Release 一起發，照這個�
 3. **從網路裝一次套件**：Cubi 0.3.0 從網路裝好之後，跑套件 README 的一行安裝指令；重開 Cubi，在設定頁 LAN Nudge 卡片打開背景服務，面板出現「先取一個名字」。
 4. **告訴作者**：把套件 repo 的網址給 LAN Nudge 作者，請他加進他的 README。
 5. **關掉給作者的 PR**：charliemail/lan-nudge#1。
+6. **下一版（v0.3.0 之後的第一個 Release）**：從 `scripts/install.sh` 的 `REQUIREMENT` 拿掉舊憑證那個 H（`902124bf…7189`），只留新的。v0.3.0 兩個都收，是為了發版那段時間 main 與 latest Release 不互擋。拿掉之後，`CUBI_VERSION=v0.2.x` 會「簽章不符」，v0.2.x 就裝不了了。
 
 ## 1. 版本號與工作樹
 
@@ -107,4 +108,4 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi/main/scripts/install.s
 ## 出錯時
 
 - `release` workflow 失敗：看 Actions 的 log。修好之後發新的版本號（例如 v0.2.1），不要重用同一個 tag。
-- 換了憑證：順序跟平常不同，照 development.md「把私鑰放 GitHub secrets 的風險」那段做。
+- 換了憑證：順序跟平常不同，照 development.md「換憑證」那段做。

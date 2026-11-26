@@ -59,14 +59,32 @@ docs/                protocol.md（relay socket 協定）、advanced.md（命令
 2. 每次：`git tag v0.2.0 && git push origin v0.2.0`。`.github/workflows/release.yml` 會在 macOS runner 跑測試、用這張憑證簽、把 `Cubi.zip` 與 `Cubi.zip.sha256` 掛到 Release，release notes 由 commit 自動生成。版本號來自 tag（`bundle.sh` 只在剛好在 tag 上時覆寫 `CFBundleShortVersionString`）；打 tag 前先把 `Packaging/Info.plist` 與 `CubiInfo.version` 改成同一個號碼，`make bundle` 會檢查兩者一致。只接受 `vX.Y.Z`，`-rc` 之類的 tag 不會觸發。
 3. 備援：本機 `make dist`，把 `build/Cubi.zip` 與 `.sha256` 手動上傳到 Release。
 
-**把私鑰放 GitHub secrets 的風險**：有 repo 寫入權或能跑 Actions 的人可能拿到它；拿到只能簽出「在已裝 Cubi 的機器上繼承 Automation 授權」的假 app，Gatekeeper 仍不信任那張憑證。fork 來的 PR 讀不到 secrets，`ci.yml` 也不引用 secrets。懷疑外洩或換憑證的順序（`release.yml` 讀的是**被 tag 的那個 commit** 裡的 `scripts/install.sh`，所以新 hash 必須已經在那個 commit 裡）：
+**把私鑰放 GitHub secrets 的風險**：有 repo 寫入權或能跑 Actions 的人可能拿到它；拿到只能簽出「在已裝 Cubi 的機器上繼承 Automation 授權」的假 app，Gatekeeper 仍不信任那張憑證。fork 來的 PR 讀不到 secrets，`ci.yml` 也不引用 secrets。
 
-1. `make cert` 重建憑證，換 secrets。
-2. 本機改 `scripts/install.sh` 的 `REQUIREMENT`（只有這一處），commit。
-3. 在同一個 commit 上打 tag，**只 push tag**：`git push origin v0.2.0`，先不 push `main`。
-4. Actions 綠了、Release 掛上新 zip 之後，再 `git push origin main`。
+### 換憑證
 
-順序反過來會有空窗：`main` 上的腳本要求新憑證，Releases 上的 zip 還是舊憑證簽的，所有 `curl | bash` 都會「簽章不符」；tag 打在舊 hash 的 commit 上則 verify 步驟一定失敗。使用者更新後要重新授權一次 Automation。
+憑證的 SHA-1 寫在兩處，換的時候兩處都要改：`scripts/install.sh` 的 `REQUIREMENT`（安裝時驗 zip），以及 `.github/workflows/release.yml` 的 `SIGNING_LEAF`（發版時檢查 `REQUIREMENT` 包含它，並要求 zip 是它簽的）。使用者跑的是 **main** 上的 `install.sh`、下載的是**最新的 Release**；`release.yml` 驗 zip 用的是**被 tag 的那個 commit** 裡的 `install.sh`。
+
+兩種情況都要做：
+
+1. 照上面「自簽憑證 `cubi-dev`」建新的（`make cert` 只檢查有沒有，不會建）。建好後確認鑰匙圈裡叫 `cubi-dev` 的金鑰只剩新憑證那一對；多的要用公鑰 hash（等於憑證的 hpky）對出來刪，不能照名稱刪，因為名稱都一樣。`security` 沒有刪金鑰的指令；用 `SecItemDelete` 時只帶 `kSecAttrApplicationLabel` 只會刪掉公鑰，要再加 `kSecAttrKeyClass` = `kSecAttrKeyClassPrivate` 才刪得到私鑰。
+2. 照「發版」第 1 步重新匯出 `.p12`，更新 `CUBI_CERT_P12` 與 `CUBI_CERT_PASSWORD`。
+3. 在同一個 commit 裡改 `REQUIREMENT` 與 `SIGNING_LEAF`。
+
+**到期換**（私鑰沒外洩，趕在到期前換）：
+
+- `REQUIREMENT` 新舊兩個 H 都收，`SIGNING_LEAF` 填新的。push `main` 與打 tag 照平常的順序：兩個都收，main 與最新的 Release 不會互擋，用 `CUBI_VERSION` 指定舊版也裝得了。
+- 下一版拿掉舊的 H。拿掉之後 main 的 `install.sh` 只收新憑證，用 `CUBI_VERSION` 指定舊憑證簽的版本會「簽章不符」，那些版本就裝不了了。
+- 到期那天就是最後能發版的一天：憑證過期後 `codesign` 回 `no identity found`，簽不出來。
+
+**外洩換**：
+
+- `REQUIREMENT` 只留新的 H，舊的立刻拿掉：留著的話，拿到舊私鑰的人簽的 zip 照樣通過 `install.sh`。
+- commit 之後在同一個 commit 上打 tag，**只 push tag**：`git push origin v0.2.0`，先不 push `main`。Actions 綠了、Release 掛上新 zip 之後，再 `git push origin main`。順序反過來會有空窗：main 上的腳本只收新憑證，最新的 Release 卻還是舊憑證簽的，所有 `curl | bash` 都會「簽章不符」。
+- 舊憑證簽的版本從此裝不了，用 `CUBI_VERSION` 指定舊版會「簽章不符」。
+- 已經裝好的人要再跑一次安裝指令換成新版，並重新允許權限。在那之前，他們機器上記住的權限認的還是舊憑證，用外洩私鑰簽的假 app 可能沿用這些權限。
+
+換了憑證，使用者更新後行事曆、文件檔案夾、自動化都要再允許一次，通知與登入時啟動要確認還開著（寫法見 [CHANGELOG.md](CHANGELOG.md) v0.3.0 的「升級注意」）。
 
 `ci.yml` 在 push `main` 與 PR 時跑 `swift test`、`make bundle`（沒憑證走 ad-hoc，仍會跑本機路徑守門）。
 

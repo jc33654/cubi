@@ -36,8 +36,25 @@ public struct BotPose: Sendable, Equatable {
     public var sparks: Double = 0
     public var saturation: Double = 1
     public var pulse: Double = 0
+    /// 0 no mouth (every robot on the island), 1 wide open: a service's face (NudgeMotion.face).
+    public var mouthOpen: Double = 0
+    /// Ears and a tail: Cubi Cat. nil for every other Cubi.
+    public var cat: CatPose? = nil
 
     public init() {}
+}
+
+/// Cubi Cat's ears and tail, in radians against where they rest.
+public struct CatPose: Sendable, Equatable {
+    /// The tail's swing about its root, positive away from the body.
+    public var tail: Double
+    /// 0 ears up, 1 laid back flat (startled).
+    public var earsBack: Double
+
+    public init(tail: Double = 0, earsBack: Double = 0) {
+        self.tail = tail
+        self.earsBack = earsBack
+    }
 }
 
 public struct BotModel: Sendable {

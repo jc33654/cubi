@@ -17,9 +17,7 @@ struct NudgeCubi: View {
     static var glowReach: Double { 0.8 * glowScale / 2 + 2 * glowBlur }
 
     var body: some View {
-        Canvas { ctx, size in
-            BotPainter.draw(pose, color: color, shape: .circle, in: &ctx, size: size)
-        }
+        painted
         .background {
             if glow > 0 {
                 GeometryReader { g in
@@ -34,6 +32,29 @@ struct NudgeCubi: View {
         }
         .shadow(color: .black.opacity(0.25), radius: 6, y: 4)
     }
+
+    /// Cubi Cat's ears and tail reach past the body's canvas: it draws in one `catRoom` times as
+    /// large, on the same centre, which the layout does not count (a Canvas clips only to itself).
+    static let catRoom = 1.6
+
+    @ViewBuilder
+    private var painted: some View {
+        if pose.cat == nil {
+            Canvas { ctx, size in
+                BotPainter.draw(pose, color: color, shape: .circle, in: &ctx, size: size)
+            }
+        } else {
+            GeometryReader { g in
+                Canvas { ctx, size in
+                    let inner = g.size
+                    ctx.translateBy(x: (size.width - inner.width) / 2, y: (size.height - inner.height) / 2)
+                    BotPainter.draw(pose, color: color, shape: .circle, in: &ctx, size: inner)
+                }
+                .frame(width: g.size.width * Self.catRoom, height: g.size.height * Self.catRoom)
+                .position(x: g.size.width / 2, y: g.size.height / 2)
+            }
+        }
+    }
 }
 
 /// The white speech bubble: who, the message, whose. White with dark text and a shadow, so it reads
@@ -45,6 +66,8 @@ struct NudgeBubble: View {
     var tail: Edge = .trailing
     var scale: CGFloat = 1
     var maxWidth: CGFloat = 250
+    /// A `sticky` present's 確認, beside the plugin's name; nil for none.
+    var onConfirm: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3 * scale) {
@@ -55,7 +78,20 @@ struct NudgeBubble: View {
                     // 60 characters (ServiceProtocol.messageLimit) of the widest script fit whole.
                     .lineLimit(5).clipped().fixedSize(horizontal: false, vertical: true)
             }
-            Text(plugin).font(.system(size: 10 * scale)).foregroundStyle(.black.opacity(0.5)).lineLimit(1).clipped()
+            if let onConfirm {
+                HStack(spacing: 8 * scale) {
+                    pluginName
+                    Spacer(minLength: 0)
+                    Button(action: onConfirm) {
+                        Text("確認").font(.system(size: 12 * scale, weight: .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 14 * scale).padding(.vertical, 4 * scale)
+                            .background(Capsule().fill(Color(red: 0.2, green: 0.45, blue: 0.95)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                pluginName
+            }
         }
         .padding(.horizontal, 14 * scale)
         .padding(.vertical, 10 * scale)
@@ -65,6 +101,12 @@ struct NudgeBubble: View {
         .background(alignment: tail == .trailing ? .bottomTrailing : .bottomTrailing) { BubbleTail(edge: tail, scale: scale) }
         .compositingGroup()
         .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
+    }
+}
+
+extension NudgeBubble {
+    fileprivate var pluginName: some View {
+        Text(plugin).font(.system(size: 10 * scale)).foregroundStyle(.black.opacity(0.5)).lineLimit(1).clipped()
     }
 }
 

@@ -43,6 +43,7 @@ enum IconRenderer {
         let gear = asked.hasSuffix("-gear")
         let mode = gear ? String(asked.dropLast(5)) : asked
         if mode.hasPrefix("service-overlay-") { return renderServiceOverlay(effect: String(mode.dropFirst("service-overlay-".count)), to: path) }
+        if mode.hasPrefix("companion-") { return renderCompanion(String(mode.dropFirst("companion-".count)), to: path) }
         let geometry = NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
                                      hasNotch: true, notchWidth: 190, notchHeight: 32)
         let state = IslandState(geometry: geometry)
@@ -206,78 +207,8 @@ enum IconRenderer {
         return writePNG(ImageRenderer(content: view), scale: 2, to: path)
     }
 
-    /// What a service's `present` puts up: `<effect>` the card in the panel's full size,
-    /// `<effect>-loud` the giant Cubi on a 1512×982 screen. CUBI_RENDER_FROM, CUBI_RENDER_MESSAGE,
-    /// CUBI_RENDER_COLOR (a palette index) and CUBI_RENDER_SECONDS are the `present`'s fields,
-    /// checked as Cubi checks a service's line. CUBI_RENDER_T draws that moment (seconds from the
-    /// start), CUBI_RENDER_REDUCE=1 as with Reduce Motion; without CUBI_RENDER_T, the Reduce Motion
-    /// still (the loud one a second in, faded in).
     @MainActor
-    private static func renderServiceOverlay(effect asked: String, to path: String) -> Bool {
-        let env = ProcessInfo.processInfo.environment
-        let loud = asked.hasSuffix("-loud")
-        let effect = loud ? String(asked.dropLast("-loud".count)) : asked
-        var line: [String: JSONValue] = ["type": .string("present"), "id": .number(0), "effect": .string(effect),
-                                         "from": .string(env["CUBI_RENDER_FROM"] ?? "alpha")]
-        line["message"] = env["CUBI_RENDER_MESSAGE"].map(JSONValue.string)
-        line["color"] = env["CUBI_RENDER_COLOR"].flatMap(Double.init).map(JSONValue.number)
-        line["seconds"] = env["CUBI_RENDER_SECONDS"].flatMap(Double.init).map(JSONValue.number)
-        if loud { line["emphasis"] = .string(ServiceProtocol.Emphasis.loud.rawValue) }
-        let moment = env["CUBI_RENDER_T"].flatMap(Double.init)
-        let reduce = moment == nil || env["CUBI_RENDER_REDUCE"] == "1"
-        guard let data = try? JSONEncoder().encode(JSONValue.object(line)),
-              case .success(.present(let request)) = ServiceProtocol.event(data, allowed: [.present]) else {
-            FileHandle.standardError.write(Data("cubi: Cubi would refuse this present\n".utf8))
-            return false
-        }
-        if loud {
-            let screen = CGSize(width: 1512, height: 982)
-            let view = ServiceLoudView(request: request, plugin: "LAN Nudge", screen: screen, reduceMotion: reduce, frozenAt: moment ?? 1)
-                .frame(width: screen.width, height: screen.height)
-                .background(desktop(env["CUBI_RENDER_BG"]))
-            return writePNG(ImageRenderer(content: view), scale: 1, to: path)
-        }
-        // The panel at the screen's bottom-right corner, as it sits, on a stretch of desktop.
-        let view = ServiceOverlayView(request: request, plugin: "LAN Nudge", reduceMotion: reduce, frozenAt: moment ?? 0)
-            .frame(width: ServiceOverlay.size.width, height: ServiceOverlay.size.height)
-            .padding(.leading, 120)
-            .padding(.top, 40)
-            .background(desktop(env["CUBI_RENDER_BG"]))
-        return writePNG(ImageRenderer(content: view), scale: 2, to: path)
-    }
-
-    /// CUBI_RENDER_BG: what the frameless overlay is seen on. white, black, noise (bright confetti) or
-    /// photo (sky over dark trees); otherwise mid grey. Deterministic, so pictures compare.
-    @MainActor
-    private static func desktop(_ name: String?) -> some View {
-        Canvas { ctx, size in
-            switch name {
-            case "white": ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
-            case "black": ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
-            case "noise":
-                var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
-                func next() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 11) / Double(1 << 53) }
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.55)))
-                for _ in 0..<2500 {
-                    let r = CGRect(x: next() * size.width, y: next() * size.height, width: 2 + next() * 10, height: 2 + next() * 10)
-                    ctx.fill(Path(ellipseIn: r), with: .color(Color(hue: next(), saturation: 0.8, brightness: next())))
-                }
-            case "photo":
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: [Color(red: 0.55, green: 0.78, blue: 0.98), Color(red: 0.98, green: 0.93, blue: 0.80)]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.6)))
-                for i in 0..<14 {
-                    let x = Double(i) / 13 * size.width, h = size.height * (0.35 + 0.25 * sin(Double(i) * 1.7))
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - 50, y: size.height - h, width: 110, height: h * 1.4)),
-                             with: .color(Color(red: 0.08, green: 0.22 + 0.05 * sin(Double(i)), blue: 0.10)))
-                }
-            default: ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.35)))
-            }
-        }
-    }
-
-    @MainActor
-    private static func writePNG<V: View>(_ renderer: ImageRenderer<V>, scale: CGFloat, to path: String) -> Bool {
+    static func writePNG<V: View>(_ renderer: ImageRenderer<V>, scale: CGFloat, to path: String) -> Bool {
         renderer.scale = scale
         guard let image = renderer.nsImage,
               let tiff = image.tiffRepresentation,

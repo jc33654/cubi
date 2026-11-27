@@ -113,6 +113,7 @@ final class ServiceOverlay {
         switch effect {
         case "knock": "\(from) 在敲你的門"
         case "shake": "\(from) 震了你一下"
+        case "face": "\(from) 對你做鬼臉"
         default: "\(from) 戳了你一下"
         }
     }
@@ -148,17 +149,28 @@ struct ServiceOverlayView: View {
     let plugin: String
     let reduceMotion: Bool
     var frozenAt: Double? = nil
+    /// A `sticky` present: no fading, a 確認 on the bubble that calls this.
+    var onConfirm: (() -> Void)? = nil
     @State private var start = Date()
 
     static let diameter: CGFloat = 60
 
     var body: some View {
         if let frozenAt {
-            frame(frozenAt)
+            moment(frozenAt)
         } else {
             TimelineView(.animation(paused: reduceMotion)) { context in
-                frame(reduceMotion ? 0 : context.date.timeIntervalSince(start))
+                moment(reduceMotion ? 0 : context.date.timeIntervalSince(start))
             }
+        }
+    }
+
+    @ViewBuilder
+    private func moment(_ t: Double) -> some View {
+        if effect == "face" {
+            FaceCard(request: request, plugin: plugin, reduceMotion: reduceMotion, t: t, onConfirm: onConfirm)
+        } else {
+            frame(t)
         }
     }
 
@@ -182,7 +194,7 @@ struct ServiceOverlayView: View {
             .offset(x: enter.dx + wobble, y: enter.dy)
         let popped = reduceMotion ? 1 : NudgeMotion.pop(at: t, start: entrance)
         let bubble = NudgeBubble(title: ServiceOverlay.title(effect: effect, from: request.from), message: request.message,
-                                 plugin: plugin, tail: effect == "zap" ? .bottom : .trailing)
+                                 plugin: plugin, tail: effect == "zap" ? .bottom : .trailing, onConfirm: onConfirm)
             .scaleEffect(popped, anchor: effect == "zap" ? .bottomTrailing : .trailing)
             .opacity(popped > 0 ? 1 : 0)
         return Group {
@@ -211,7 +223,7 @@ struct ServiceOverlayView: View {
                 .padding(.bottom, 8)
             }
         }
-        .opacity(reduceMotion ? 1 : NudgeMotion.fade(at: t, total: request.seconds))
+        .opacity(reduceMotion || onConfirm != nil ? 1 : NudgeMotion.fade(at: t, total: request.seconds))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }

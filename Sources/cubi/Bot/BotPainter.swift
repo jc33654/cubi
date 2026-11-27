@@ -5,11 +5,7 @@ import CubiKit
 enum BotPainter {
     static func draw(_ pose: BotPose, color: RGB, shape: BotShape = .square, in ctx: inout GraphicsContext, size: CGSize) {
         let base = color.saturated(pose.saturation)
-        // The body sits in the lower 80 % of the canvas so badges, sparks and "z"s above it are not clipped.
-        let w = size.width * 0.8 * pose.scaleX
-        let h = size.height * 0.8 * pose.scaleY
-        let cx = size.width / 2 + pose.bodyDX * size.width
-        let cy = size.height * 0.58 + pose.bodyDY * size.height
+        let (w, h, cx, cy) = bodyGeometry(pose, size: size)
         let body = CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
         let face = faceRect(shape, in: body)
 
@@ -19,6 +15,7 @@ enum BotPainter {
             c.rotate(by: .radians(pose.tilt))
             c.translateBy(x: -cx, y: -cy)
         }
+        if let cat = pose.cat { drawCatBehind(cat, color: base, body: body, in: &c) }
 
         // Body: colour with a soft top-light gradient, then an inner rim and a highlight. The rim
         // is the body outline stroked under a clip to the body, so only its inner half shows.
@@ -40,6 +37,7 @@ enum BotPainter {
         }
 
         drawEyes(pose, body: face, in: &c)
+        if pose.mouthOpen > 0 { drawMouth(pose.mouthOpen, face: face, in: &c) }
         drawBadge(pose, body: body, in: &c)
 
         if pose.sweat {
@@ -85,7 +83,7 @@ enum BotPainter {
                       width: body.width * 0.72, height: body.height * 0.6)
     }
 
-    private static func roundedPolygon(_ points: [CGPoint], radius: CGFloat) -> Path {
+    static func roundedPolygon(_ points: [CGPoint], radius: CGFloat) -> Path {
         var p = Path()
         let n = points.count
         let last = points[n - 1], first = points[0]

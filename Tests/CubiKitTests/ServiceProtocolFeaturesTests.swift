@@ -19,11 +19,30 @@ private func n(_ x: Double) -> JSONValue { .number(x) }
 private let present: [String: JSONValue] = ["type": s("present"), "id": n(3), "effect": s("knock"), "from": s("knock")]
 
 @Test func helloSaysTheProtocolAndWhatThisCubiCanDo() throws {
-    #expect(P.hello() == "{\"features\":[],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
+    #expect(P.hello() == "{\"features\":[\"face\",\"sticky\"],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
     let hello = try JSONDecoder().decode(JSONValue.self, from: Data(P.hello().utf8))
     #expect(hello["features"] == .array(P.features.map(JSONValue.string)))
-    // Each feature comes with its drawing: none of them is offered yet.
-    #expect(P.features.isEmpty)
+    // Each feature comes with its drawing: the face and sticky are drawn, the companion not yet.
+    #expect(P.features == ["face", "sticky"])
+    #expect(P.effects.contains("face"))
+}
+
+@Test func aFaceStaysUpAtLeastFourSeconds() {
+    // Inputs: ServiceProtocol.presentSeconds' ends, its default (no seconds), faceMinSeconds itself,
+    // and 1e300 (kept to the top as any number is).
+    let face = present.merging(["effect": s("face")]) { $1 }
+    func seconds(_ line: [String: JSONValue]) -> Double? {
+        guard case .success(.present(let p)) = event(line) else { return nil }
+        return p.seconds
+    }
+    #expect(P.faceMinSeconds == 4)
+    #expect(seconds(face) == P.faceMinSeconds)
+    for (asked, shown) in [(1.0, 4.0), (2, 4), (4, 4), (5.5, 5.5), (10, 10), (1e300, 10)] {
+        #expect(seconds(face.merging(["seconds": n(asked)]) { $1 }) == shown)
+    }
+    // Only the face: a knock keeps what it asks.
+    #expect(seconds(present) == P.defaultPresentSeconds)
+    #expect(seconds(present.merging(["seconds": n(1)]) { $1 }) == 1)
 }
 
 @Test func aPresentIsStickyOnlyWhenItSaysSo() {

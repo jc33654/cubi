@@ -128,7 +128,7 @@ private let forbidden = "不能有控制字元、換行或文字方向控制字�
 }
 
 @Test func cubisLinesAreOneJSONObjectEachWithAFixedType() throws {
-    #expect(P.hello() == "{\"features\":[],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
+    #expect(P.hello() == "{\"features\":[\"face\",\"sticky\"],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
     #expect(P.call(id: 3, action: "send", args: nil) == "{\"action\":\"send\",\"id\":3,\"type\":\"call\"}\n")
     let args = try JSONDecoder().decode(JSONValue.self, from: Data(P.hello().utf8))
     let call = try JSONDecoder().decode(JSONValue.self, from: Data(P.call(id: 3, action: "send", args: args).utf8))

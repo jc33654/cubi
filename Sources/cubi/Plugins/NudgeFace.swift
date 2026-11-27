@@ -12,6 +12,7 @@ struct FaceCard: View {
     let reduceMotion: Bool
     let t: Double
     var onConfirm: (() -> Void)? = nil
+    var onBubble: ((CGRect) -> Void)? = nil
 
     /// Room right of the bubble for the rainbow and its puddle.
     static let lane: CGFloat = 84
@@ -34,6 +35,7 @@ struct FaceCard: View {
         let popped = reduceMotion ? 1 : NudgeMotion.pop(at: t, start: 0)
         return NudgeBubble(title: ServiceOverlay.title(effect: "face", from: request.from), message: request.message,
                            plugin: plugin, onConfirm: onConfirm)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onBubble?($0) }
             .scaleEffect(popped, anchor: .bottomTrailing)
             .opacity(popped > 0 ? 1 : 0)
             .overlay(alignment: .topTrailing) {

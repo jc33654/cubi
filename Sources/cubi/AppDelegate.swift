@@ -120,8 +120,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 island?.showBriefly()
                 if let sound { Sounds.play(ServiceOverlay.cue(sound: sound)) }
             },
-            present: { [overlay] request, plugin in overlay.show(request, plugin: plugin) })
+            present: { [overlay] request, sender in overlay.show(request, from: sender) })
         self.services = services
+        services.onServiceEnded = { [overlay] in overlay.dismiss(pluginID: $0) }
         toolPanels.services = services
         services.onState = { [toolPanels] in toolPanels.serviceStateChanged($0, $1) }
         coordinator.registry.onChange = { [weak services] in services?.sync() }

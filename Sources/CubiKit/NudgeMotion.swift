@@ -127,6 +127,20 @@ public enum NudgeMotion {
         return 1 + 2.2 * pow(u - 1, 3) + 1.2 * pow(u - 1, 2)
     }
 
+    /// A sticky card stays once its seconds are up; this long after, it has settled into its rest.
+    public static let settleLength = 0.4
+
+    /// How much of its third the shake's Cubi still peeks past the screen's edge, 1 to 0: all of it
+    /// while the shake shows; a sticky one slides fully in over `settleLength` once its seconds are
+    /// up (at once with Reduce Motion), so the card that waits for 確認 shows all of its Cubi.
+    public static func peek(at t: Double, total: Double, sticky: Bool, reduceMotion: Bool) -> Double {
+        guard sticky else { return 1 }
+        guard !reduceMotion, t < total + settleLength else { return 0 }
+        let u = (t - total) / settleLength
+        guard u > 0 else { return 1 }
+        return (1 - u) * (1 - u)
+    }
+
     /// 1, then down to 0 over the last `fadeLength` of `total`.
     public static func fade(at t: Double, total: Double) -> Double {
         max(0, min(1, (total - t) / fadeLength))

@@ -46,13 +46,15 @@ final class PluginServices {
     var entries: [String: Entry] = [:]
     /// A `notice`: the lines for the island (ServiceProtocol.noticeLines) and a sound (ServiceProtocol.sounds).
     private let notice: ([String], String?) -> Void
-    /// A `present` and the plugin's name: nil when it was drawn, otherwise the `presented` failure.
-    private let present: (ServiceProtocol.Present, String) -> String?
+    /// A `present` and who sent it: nil when it was drawn, otherwise the `presented` failure.
+    private let present: (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?
     /// A service's `state`, for its plugin's open panel.
     var onState: (String, JSONValue) -> Void = { _, _ in }
+    /// A plugin's service ended (stopped, crashed or quit): what it put up waiting for 確認 goes.
+    var onServiceEnded: (String) -> Void = { _ in }
 
     init(registry: PluginRegistry, notice: @escaping ([String], String?) -> Void,
-         present: @escaping (ServiceProtocol.Present, String) -> String?) {
+         present: @escaping (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?) {
         self.registry = registry
         self.notice = notice
         self.present = present
@@ -172,7 +174,11 @@ final class PluginServices {
                 entry.state = data
                 onState(id, data)
             case .success(.present(let request)):
-                let failure = present(request, entry.tool.displayName)
+                let id = entry.tool.id, token = entry.token
+                let sender = ServiceOverlay.Sender(id: id, name: entry.tool.displayName) { [weak self] in
+                    self?.confirmed(request.id, to: id, token)
+                }
+                let failure = present(request, sender)
                 if entry.process?.send(ServiceProtocol.presented(id: request.id, failure: failure)) == false {
                     problem(entry, "它沒在讀 stdin，回覆丟掉了")
                 }
@@ -195,6 +201,14 @@ final class PluginServices {
         }
     }
 
+    /// A sticky present was confirmed: told to the run of the service that sent it, and to no other.
+    private func confirmed(_ presentID: Int, to id: String, _ token: UUID) {
+        guard let entry = entries[id], entry.token == token, let process = entry.process else {
+            return CubiLog.write("service \(id): present \(presentID) 按了確認，但送它的那次執行已經結束，沒有回 confirmed")
+        }
+        if !process.send(ServiceProtocol.confirmed(id: presentID)) { problem(entry, "它沒在讀 stdin，confirmed 丟掉了") }
+    }
+
     private func problem(_ entry: Entry, _ text: String) {
         if entry.problems.allow(at: .now) { CubiLog.write("service \(entry.tool.id): \(text)") }
     }
@@ -202,6 +216,7 @@ final class PluginServices {
     private func ended(_ id: String, _ token: UUID, _ status: Int32) {
         guard let entry = entries[id], entry.token == token else { return }
         for item in entry.reader.finish() { take(item, entry) }
+        onServiceEnded(id)
         let exit = ServiceExit(waitStatus: status)
         let how: String
         switch exit {

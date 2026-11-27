@@ -4,11 +4,12 @@ import CubiKit
 
 /// What a plugin service's `present` asks for (experimental): a round Cubi coming into the bottom-right
 /// corner of the screen under the mouse with a speech bubble, no frame (the knock bounces in, the zap
-/// rolls in, the shake peeks in from the edge), or with `emphasis: loud` a giant Cubi across that screen
-/// (ServiceLoudView), for the seconds it asks (ServiceProtocol.presentSeconds), with the effect's
-/// sound and its message if any. It never takes focus and lets clicks through. The plugin's name is
-/// on it, so a service cannot pass it off as something of the system's. It goes as soon as the
-/// screen locks or sleeps.
+/// rolls in, the shake peeks in from the edge, Cubi Cat throws up a rainbow for the face), or with
+/// `emphasis: loud` a giant Cubi across that screen (ServiceLoudView), for the seconds it asks
+/// (ServiceProtocol.presentSeconds), with the effect's sound and its message if any. It never takes
+/// focus and lets clicks through. The plugin's name is on it, so a service cannot pass it off as
+/// something of the system's. It goes as soon as the screen locks or sleeps; a `sticky` one waits
+/// for 確認 instead (ServiceOverlay+Sticky).
 @MainActor
 final class ServiceOverlay {
     /// The panel, against the right and bottom of the visible frame (never over the Dock or the menu
@@ -16,31 +17,50 @@ final class ServiceOverlay {
     /// is outside it, so nothing is drawn on a screen next to this one.
     static let size = CGSize(width: 420, height: 300)
 
-    private var panel: NSPanel?
-    private var closing: Task<Void, Never>?
-    private var screensAsleep = false
+    /// Who asked: the plugin's id (its card goes when its service ends), its name (on the card), and
+    /// how to tell that service its sticky one was confirmed.
+    struct Sender {
+        let id: String
+        let name: String
+        let confirm: () -> Void
+    }
+
+    var panel: NSPanel?
+    var closing: Task<Void, Never>?
+    var screensAsleep = false
+    /// The sticky card waiting for 確認, and the timer that lets the mouse reach its bubble.
+    var waiting: Waiting?
+    var hover: Timer?
     private var observers: [NSObjectProtocol] = []
-    private var lockObserver: NSObjectProtocol?
+    private var lockObservers: [NSObjectProtocol] = []
 
     init() {
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.screensAsleep = true
-                self?.close()
+                self?.hideOrClose()
             }
         })
         observers.append(center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.screensAsleep = false }
+            MainActor.assumeIsolated {
+                self?.screensAsleep = false
+                self?.bringBack()
+            }
         })
-        lockObserver = DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
-        }
+        let distributed = DistributedNotificationCenter.default()
+        lockObservers.append(distributed.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hideOrClose() }
+        })
+        lockObservers.append(distributed.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.bringBack(unlocked: true) }
+        })
     }
 
     /// nil when it is on screen; otherwise why not, as `presented` says it: "busy" (one is up, no
-    /// queue) or "unavailable" (screen locked or asleep, no screen).
-    func show(_ request: ServiceProtocol.Present, plugin: String) -> String? {
+    /// queue) or "unavailable" (screen locked or asleep, no screen, or a sticky one put away until then).
+    func show(_ request: ServiceProtocol.Present, from sender: Sender) -> String? {
+        if waiting?.hidden == true { return "unavailable" }
         guard panel == nil else { return "busy" }
         guard !screensAsleep, !Self.screenLocked() else { return "unavailable" }
         let screens = NSScreen.screens
@@ -49,18 +69,15 @@ final class ServiceOverlay {
         let panel: NSPanel
         if request.emphasis == .loud {
             panel = ServiceOverlayPanel(contentRect: screen.frame)
-            panel.contentView = NSHostingView(rootView: ServiceLoudView(request: request, plugin: plugin, screen: screen.frame.size,
-                                                                        reduceMotion: reduceMotion))
+            panel.contentView = OverlayHostingView(rootView: ServiceLoudView(request: request, plugin: sender.name, screen: screen.frame.size,
+                                                                             reduceMotion: reduceMotion))
         } else {
-            let visible = screen.visibleFrame
-            panel = ServiceOverlayPanel(contentRect: CGRect(x: visible.maxX - Self.size.width, y: visible.minY,
-                                                            width: Self.size.width, height: Self.size.height))
-            panel.contentView = NSHostingView(rootView: ServiceOverlayView(request: request, plugin: plugin, reduceMotion: reduceMotion))
+            panel = card(request, from: sender, on: screen.visibleFrame, reduceMotion: reduceMotion)
         }
         panel.orderFrontRegardless()
         self.panel = panel
         // The Cubi makes its face once it is in: the sound comes with that, if it is still up by then.
-        let cue = Self.cue(sound: Self.sound(for: request.effect))
+        let cue = Self.cue(effect: request.effect)
         let rolling = request.emphasis == .loud
             ? (reduceMotion ? 0 : NudgeMotion.rollTime(total: request.seconds))
             : NudgeMotion.entrance(effect: request.effect, total: request.seconds, reduceMotion: reduceMotion)
@@ -71,28 +88,38 @@ final class ServiceOverlay {
         } else {
             Sounds.play(cue)
         }
-        closing = Task { @MainActor [weak self] in
-            // Busy for all of it: the service times the next one by the same seconds. Cancelled or
-            // not, the wait ends in closing this panel.
-            try? await Task.sleep(for: .milliseconds(Int(request.seconds * 1000)))
-            self?.close(panel)
+        if request.sticky {
+            stick(request, from: sender, panel: panel, screen: screen, reduceMotion: reduceMotion)
+        } else {
+            closing = Task { @MainActor [weak self] in
+                // Busy for all of it: the service times the next one by the same seconds. Cancelled or
+                // not, the wait ends in closing this panel.
+                try? await Task.sleep(for: .milliseconds(Int(request.seconds * 1000)))
+                self?.close(panel)
+            }
         }
         return nil
     }
 
     /// Off screen now (`shown`: only if that one is still up).
-    private func close(_ shown: NSPanel? = nil) {
+    func close(_ shown: NSPanel? = nil) {
         guard let panel, shown == nil || shown === panel else { return }
         closing?.cancel()
         closing = nil
+        stopHover()
+        waiting = nil
         panel.orderOut(nil)
         panel.contentView = nil
         self.panel = nil
     }
 
-    /// The sound an effect makes (ServiceProtocol.effects to ServiceProtocol.sounds).
-    static func sound(for effect: String) -> String {
-        effect == "shake" ? "thud" : effect
+    /// The sound an effect makes: its own for knock and zap, thud for shake, Purr for the face.
+    static func cue(effect: String) -> Sounds.Cue {
+        switch effect {
+        case "face": .face
+        case "shake": .thud
+        default: cue(sound: effect)
+        }
     }
 
     /// One of ServiceProtocol.sounds as a cue.
@@ -118,7 +145,7 @@ final class ServiceOverlay {
         }
     }
 
-    private static func screenLocked() -> Bool {
+    static func screenLocked() -> Bool {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 }
@@ -151,6 +178,8 @@ struct ServiceOverlayView: View {
     var frozenAt: Double? = nil
     /// A `sticky` present: no fading, a 確認 on the bubble that calls this.
     var onConfirm: (() -> Void)? = nil
+    /// Where the bubble is, in the view's top-left coordinates, as it moves: the mouse may reach it.
+    var onBubble: ((CGRect) -> Void)? = nil
     @State private var start = Date()
 
     static let diameter: CGFloat = 60
@@ -168,7 +197,7 @@ struct ServiceOverlayView: View {
     @ViewBuilder
     private func moment(_ t: Double) -> some View {
         if effect == "face" {
-            FaceCard(request: request, plugin: plugin, reduceMotion: reduceMotion, t: t, onConfirm: onConfirm)
+            FaceCard(request: request, plugin: plugin, reduceMotion: reduceMotion, t: t, onConfirm: onConfirm, onBubble: onBubble)
         } else {
             frame(t)
         }
@@ -195,6 +224,7 @@ struct ServiceOverlayView: View {
         let popped = reduceMotion ? 1 : NudgeMotion.pop(at: t, start: entrance)
         let bubble = NudgeBubble(title: ServiceOverlay.title(effect: effect, from: request.from), message: request.message,
                                  plugin: plugin, tail: effect == "zap" ? .bottom : .trailing, onConfirm: onConfirm)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onBubble?($0) }
             .scaleEffect(popped, anchor: effect == "zap" ? .bottomTrailing : .trailing)
             .opacity(popped > 0 ? 1 : 0)
         return Group {
@@ -208,10 +238,11 @@ struct ServiceOverlayView: View {
                 // The glow reaches past the Cubi (NudgeCubi.glowReach): room for it below as at the right.
                 .padding(.bottom, 20)
             case "shake":
-                // Peeking: a third of it past the screen's edge.
+                // Peeking: a third of it past the screen's edge; a sticky one slides in once its time is up.
                 HStack(alignment: .center, spacing: 0) {
                     bubble.padding(.trailing, 10)
-                    cubi.offset(x: side * 0.3)
+                    cubi.offset(x: side * 0.3 * NudgeMotion.peek(at: t, total: request.seconds, sticky: onConfirm != nil,
+                                                                 reduceMotion: reduceMotion))
                 }
                 .padding(.bottom, 40)
             default:

@@ -21,18 +21,20 @@ public enum ServiceProtocol {
     public static let logLimit = 200
     /// Sounds and overlay effects are Cubi's own; a service picks one by name.
     public static let sounds: Set<String> = ["knock", "zap", "thud"]
-    public static let effects: Set<String> = ["knock", "zap", "shake"]
-    /// What this Cubi can do beyond the above, told to the service in `hello`: `face` (the fourth
-    /// effect), `sticky` (a present that waits for 確認 and answers `confirmed`), `companion` (a
-    /// Cubi that stays on the desktop). Each comes in with the drawing that makes it work, so a
-    /// service never asks for one this Cubi would take and not show.
-    public static let features: [String] = []
+    public static let effects: Set<String> = ["knock", "zap", "shake", "face"]
+    /// What this Cubi can do beyond what 0.2 could, told to the service in `hello`: `face` (the
+    /// fourth effect, Cubi Cat throwing up a rainbow), `sticky` (a present that waits for 確認 and
+    /// answers `confirmed`); later `companion` (a Cubi that stays on the desktop). Each comes in with
+    /// the drawing that makes it work, so a service never asks for one this Cubi would take and not show.
+    public static let features: [String] = ["face", "sticky"]
     public static let presentFailures: Set<String> = ["busy", "unavailable"]
     /// A `present`'s message, as LAN Nudge's own limit.
     public static let messageLimit = 60
     /// How long a `present` stays up: the service's `seconds`, kept within these; 2 when it says none.
     public static let presentSeconds: ClosedRange<Double> = 1...10
     public static let defaultPresentSeconds = 2.0
+    /// A face stays up at least this long, whatever the service asks: the rainbow needs it to be seen.
+    public static let faceMinSeconds = 4.0
 
     public enum Emphasis: String, Sendable, CaseIterable { case normal, loud }
 
@@ -121,10 +123,12 @@ public enum ServiceProtocol {
                 return .success(.notice(title: try text(v, "title", titleLimit), body: try optionalText(v, "body", bodyLimit),
                                         sound: try optionalName(v, "sound", in: sounds)))
             case .present:
+                let effect = try name(v, "effect", in: effects)
+                let asked = try seconds(v)
                 return .success(.present(Present(
-                    id: try id(v), effect: try name(v, "effect", in: effects), from: try text(v, "from", titleLimit),
+                    id: try id(v), effect: effect, from: try text(v, "from", titleLimit),
                     windowShaken: try flag(v, "windowShaken") ?? false, message: try optionalText(v, "message", messageLimit),
-                    seconds: try seconds(v), emphasis: try optionalName(v, "emphasis", in: Set(Emphasis.allCases.map(\.rawValue))).flatMap(Emphasis.init) ?? .normal,
+                    seconds: effect == "face" ? max(faceMinSeconds, asked) : asked, emphasis: try optionalName(v, "emphasis", in: Set(Emphasis.allCases.map(\.rawValue))).flatMap(Emphasis.init) ?? .normal,
                     color: try paletteIndex(v), sticky: try flag(v, "sticky") ?? false)))
             case .state:
                 guard let data = v["data"], data.object != nil else { throw Problem.badField("data", "要是物件") }
@@ -173,34 +177,6 @@ public enum ServiceProtocol {
         }
         return .success((action, value))
     }
-
-    // MARK: - Cubi to the service
-
-    /// The first line Cubi writes, with what it can do (`features`).
-    public static func hello() -> String {
-        line(["type": .string("hello"), "protocol": .number(Double(version)), "features": .array(features.map(JSONValue.string))])
-    }
-
-    /// A panel's `service.call`, passed on.
-    public static func call(id: Int, action: String, args: JSONValue?) -> String {
-        var o: [String: JSONValue] = ["type": .string("call"), "id": .number(Double(id)), "action": .string(action)]
-        o["args"] = args
-        return line(o)
-    }
-
-    /// The answer to `present`: drawn, or why not (`presentFailures`).
-    public static func presented(id: Int, failure: String?) -> String {
-        var o: [String: JSONValue] = ["type": .string("presented"), "id": .number(Double(id)), "ok": .bool(failure == nil)]
-        o["reason"] = failure.map(JSONValue.string)
-        return line(o)
-    }
-
-    /// A `sticky` present's 確認 was clicked (same id): the user has seen it.
-    public static func confirmed(id: Int) -> String {
-        line(["type": .string("confirmed"), "id": .number(Double(id))])
-    }
-
-    private static func line(_ o: [String: JSONValue]) -> String { PluginIO.encode(JSONValue.object(o)) + "\n" }
 
     // MARK: - Fields
 

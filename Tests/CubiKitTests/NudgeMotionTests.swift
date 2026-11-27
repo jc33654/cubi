@@ -132,3 +132,23 @@ private func lightings(from: Double, reduceMotion: Bool = false) -> Int {
         #expect(M.fade(at: total, total: total) == 0 && M.fade(at: total + 1, total: total) == 0)
     }
 }
+
+@Test func aStickyShakeSlidesFullyInOnceItsTimeIsUp() {
+    // Inputs: ServiceProtocol.presentSeconds' ends and the default for the total, settleLength itself.
+    for total in [ServiceProtocol.presentSeconds.lowerBound, ServiceProtocol.defaultPresentSeconds, ServiceProtocol.presentSeconds.upperBound] {
+        // Not sticky: it peeks all along, as before.
+        for t in [0, total / 2, total, total + 5] { #expect(M.peek(at: t, total: total, sticky: false, reduceMotion: false) == 1) }
+        // Sticky: peeking while it shows, then in, smoothly, and in it stays.
+        #expect(M.peek(at: total, total: total, sticky: true, reduceMotion: false) == 1)
+        #expect(M.peek(at: total + M.settleLength, total: total, sticky: true, reduceMotion: false) == 0)
+        #expect(M.peek(at: total + 100, total: total, sticky: true, reduceMotion: false) == 0)
+        var last = 1.0
+        for i in 0...Int(M.settleLength * 1000) {
+            let now = M.peek(at: total + Double(i) / 1000, total: total, sticky: true, reduceMotion: false)
+            #expect(now <= last && last - now <= 0.01)
+            last = now
+        }
+        // Reduce Motion: in from the start.
+        for t in [0, total, total + 1] { #expect(M.peek(at: t, total: total, sticky: true, reduceMotion: true) == 0) }
+    }
+}

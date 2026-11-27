@@ -5,7 +5,7 @@
 public enum CubiCommand {
     /// Every mode `main.swift` handles. Anything else first, or nothing, starts the app.
     public static let modes: [String] = [
-        "--version", "--validate-plugin", "--render-icon", "--probe-ghostty", "--render-island",
+        "--version", "--validate-plugin", "--render-icon", "--probe-ghostty", "--render-island", "--probe-present",
         "--render-panel", "--render-widget", "--render-settings",
         "--hooks-status", "--hooks-plan", "--install-hooks", "--uninstall-hooks",
         "--new-session", "--tool-run",

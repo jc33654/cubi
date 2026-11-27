@@ -9,8 +9,7 @@ extension IconRenderer {
     /// checked as Cubi checks a service's line. CUBI_RENDER_T draws that moment (seconds from the
     /// start), CUBI_RENDER_REDUCE=1 as with Reduce Motion; without CUBI_RENDER_T, the Reduce Motion
     /// still (the loud one a second in, faded in).
-    /// Design (75d): `face` is drawn although Cubi does not take it from a service yet; its line is
-    /// checked as a knock's. `-sticky`: the card with 確認, not fading (not with `-loud`).
+    /// `-sticky`: the card with 確認, not fading (not with `-loud`).
     @MainActor
     static func renderServiceOverlay(effect asked: String, to path: String) -> Bool {
         let env = ProcessInfo.processInfo.environment
@@ -23,8 +22,7 @@ extension IconRenderer {
             FileHandle.standardError.write(Data("cubi: a loud present has no sticky picture; render <effect>-sticky (the card it shrinks back to)\n".utf8))
             return false
         }
-        let face = effect == "face"
-        var line: [String: JSONValue] = ["type": .string("present"), "id": .number(0), "effect": .string(face ? "knock" : effect),
+        var line: [String: JSONValue] = ["type": .string("present"), "id": .number(0), "effect": .string(effect),
                                          "from": .string(env["CUBI_RENDER_FROM"] ?? "alpha")]
         line["message"] = env["CUBI_RENDER_MESSAGE"].map(JSONValue.string)
         line["color"] = env["CUBI_RENDER_COLOR"].flatMap(Double.init).map(JSONValue.number)
@@ -34,11 +32,10 @@ extension IconRenderer {
         let moment = env["CUBI_RENDER_T"].flatMap(Double.init)
         let reduce = moment == nil || env["CUBI_RENDER_REDUCE"] == "1"
         guard let data = try? JSONEncoder().encode(JSONValue.object(line)),
-              case .success(.present(var request)) = ServiceProtocol.event(data, allowed: [.present]) else {
+              case .success(.present(let request)) = ServiceProtocol.event(data, allowed: [.present]) else {
             FileHandle.standardError.write(Data("cubi: Cubi would refuse this present\n".utf8))
             return false
         }
-        if face { request.effect = "face" }
         if loud {
             let screen = CGSize(width: 1512, height: 982)
             let view = ServiceLoudView(request: request, plugin: "LAN Nudge", screen: screen, reduceMotion: reduce, frozenAt: moment ?? 1)

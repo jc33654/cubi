@@ -14,8 +14,8 @@ enum Sounds {
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 
-    /// The last three are a plugin service's to pick (ServiceProtocol.sounds: knock, zap, thud).
-    enum Cue: CaseIterable { case pending, allow, deny, answer, done, knock, zap, thud }
+    /// knock, zap and thud are a plugin service's to pick (ServiceProtocol.sounds); face is the face's own.
+    enum Cue: CaseIterable { case pending, allow, deny, answer, done, knock, zap, thud, face }
 
     nonisolated private static func name(_ cue: Cue) -> String {
         switch cue {
@@ -26,6 +26,7 @@ enum Sounds {
         case .knock: return "Bottle"
         case .zap: return "Funk"
         case .thud: return "Submarine"
+        case .face: return "Purr"
         }
     }
 

@@ -63,15 +63,28 @@ private func tool(_ m: JSONValue) throws -> ToolPlugin {
     #expect(throws: ToolPlugin.LoadError.badField("service.restart", "只能是 on-failure、never")) {
         try tool(try example(service: service(run: date, events: [notice], ["restart": .string(upper)])))
     }
-    // A key of the manifest that is not an event name.
-    #expect(throws: ToolPlugin.LoadError.badField("service.events[1]", "只能是 notice、present、state、log、reply")) {
-        try tool(try example(service: service(run: date, events: [notice, .string("tick")])))
+    // A name this Cubi does not know (a key of the manifest that is not an event name stands in for
+    // a newer Cubi's): left out with a warning, the plugin loads with the ones it knows.
+    let known = all.map(\.rawValue).joined(separator: "、")
+    let mixed = try load(try example(service: service(run: date, events: [notice, .string("tick")])))
+    guard case .tool(let withUnknown) = mixed.plugin else { Issue.record("not a tool"); return }
+    #expect(withUnknown.service?.events == [.notice])
+    #expect(mixed.warnings == ["不認得的背景服務事件 service.events[1]「tick」（比這個 Cubi 新，或拼錯了），略過；認得的是 \(known)"])
+    // None it knows, or none at all: refused whole, as before.
+    for events: [JSONValue] in [[.string("tick")], [.string("tick"), .string("later")], []] {
+        #expect(throws: ToolPlugin.LoadError.badField("service.events", "至少要列一種這個 Cubi 認得的：\(known)")) {
+            try tool(try example(service: service(run: date, events: events)))
+        }
     }
+    // Twice is refused whole, known or not.
     #expect(throws: ToolPlugin.LoadError.badField("service.events[1]", "「notice」重複了")) {
         try tool(try example(service: service(run: date, events: [notice, notice])))
     }
-    #expect(throws: ToolPlugin.LoadError.badField("service.events", "至少要列一種")) {
-        try tool(try example(service: service(run: date, events: [])))
+    #expect(throws: ToolPlugin.LoadError.badField("service.events[2]", "「tick」重複了")) {
+        try tool(try example(service: service(run: date, events: [notice, .string("tick"), .string("tick")])))
+    }
+    #expect(throws: ToolPlugin.LoadError.badField("service.events[1]", "要是字串")) {
+        try tool(try example(service: service(run: date, events: [notice, .number(1)])))
     }
     #expect(throws: ToolPlugin.LoadError.missingField("service.events")) {
         try tool(try example(service: service(run: date, events: nil)))

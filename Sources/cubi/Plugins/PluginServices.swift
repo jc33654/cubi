@@ -184,6 +184,9 @@ final class PluginServices {
                     CubiLog.write("service \(id) notice: \(ServiceProtocol.quoted(title)) — \(ServiceProtocol.quoted(body, limit: ServiceProtocol.bodyLimit))")
                 }
                 notice(ServiceProtocol.noticeLines(title: title, plugin: entry.tool.displayName), sound)
+            case .success(.companion):
+                // Until the desktop Cubi is drawn, `features` does not offer it.
+                problem(entry, "這個 Cubi 還不會畫常駐畫面（hello 的 features 沒有 companion），丟掉")
             case .success(.reply(let callID, let ok, let out)):
                 guard entry.answer(callID, CallResult(ok: ok, out: out, err: nil)) else {
                     return problem(entry, "reply 的 id \(callID) 沒有在等的 call（已逾時或沒送過），丟掉")

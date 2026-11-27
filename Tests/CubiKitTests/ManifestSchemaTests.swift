@@ -80,3 +80,9 @@ private func compare(_ keys: PluginManifest.Keys, _ node: JSONValue, root: JSONV
     #expect(Set(names.compactMap(\.string)) == ToolPlugin.reservedActions)
     #expect(names.count == ToolPlugin.reservedActions.count)
 }
+
+@Test func theSchemaTakesExactlyTheServiceEventsCubiKnows() throws {
+    let names = try #require(schema()["$defs"]?["tool"]?["properties"]?["service"]?["properties"]?["events"]?["items"]?["enum"]?.array)
+    // In the order Cubi names them when it refuses one (ToolPlugin+Service.swift).
+    #expect(names.compactMap(\.string) == ToolPlugin.ServiceEvent.allCases.map(\.rawValue))
+}

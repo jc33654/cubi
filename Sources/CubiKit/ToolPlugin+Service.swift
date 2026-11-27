@@ -20,7 +20,7 @@ extension ToolPlugin {
     }
 
     public enum ServiceEvent: String, Sendable, Equatable, CaseIterable {
-        case notice, present, state, log, reply
+        case notice, present, state, log, reply, companion
     }
 
     static func parseService(_ s: JSONValue, baseDirectory: String, home: String) throws -> Service {
@@ -47,14 +47,26 @@ extension ToolPlugin {
         }
         guard let list = s["events"]?.array else { throw LoadError.missingField("service.events") }
         var events: Set<ServiceEvent> = []
+        var named: Set<String> = []
         for (i, e) in list.enumerated() {
-            guard let event = e.string.flatMap(ServiceEvent.init(rawValue:)) else {
-                throw LoadError.badField("service.events[\(i)]", "只能是 \(ServiceEvent.allCases.map(\.rawValue).joined(separator: "、"))")
-            }
-            guard events.insert(event).inserted else { throw LoadError.badField("service.events[\(i)]", "「\(event.rawValue)」重複了") }
+            guard let name = e.string else { throw LoadError.badField("service.events[\(i)]", "要是字串") }
+            guard named.insert(name).inserted else { throw LoadError.badField("service.events[\(i)]", "「\(name)」重複了") }
+            // A name from a newer Cubi is left out (a warning, unknownServiceEvents), not the whole plugin.
+            if let event = ServiceEvent(rawValue: name) { events.insert(event) }
         }
-        guard !events.isEmpty else { throw LoadError.badField("service.events", "至少要列一種") }
+        guard !events.isEmpty else {
+            throw LoadError.badField("service.events", "至少要列一種這個 Cubi 認得的：\(ServiceEvent.allCases.map(\.rawValue).joined(separator: "、"))")
+        }
         return Service(run: argv, restart: restart, events: events)
+    }
+
+    /// The warnings for `service.events` names this Cubi does not know: a newer Cubi's, or a typo.
+    /// Those are left out and the rest of the plugin loads.
+    static func unknownServiceEvents(_ m: JSONValue) -> [String] {
+        (m["service"]?["events"]?.array ?? []).enumerated().compactMap { i, e in
+            guard let name = e.string, ServiceEvent(rawValue: name) == nil else { return nil }
+            return "不認得的背景服務事件 service.events[\(i)]「\(ServiceProtocol.quoted(name))」（比這個 Cubi 新，或拼錯了），略過；認得的是 \(ServiceEvent.allCases.map(\.rawValue).joined(separator: "、"))"
+        }
     }
 
     /// What Cubi runs for the service, in the plugin's directory like every command.

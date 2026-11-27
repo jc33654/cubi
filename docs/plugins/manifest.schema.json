@@ -85,7 +85,7 @@
               "x-stability": "experimental"
             },
             "restart": { "enum": ["on-failure", "never"], "description": "Default on-failure: start it again after a non-zero exit or a signal; exit 0 is a deliberate stop.", "x-stability": "experimental" },
-            "events": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["notice", "present", "state", "log", "reply"] }, "description": "What it may ask Cubi for on stdout; anything else is dropped.", "x-stability": "experimental" }
+            "events": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["notice", "present", "state", "log", "reply", "companion"] }, "description": "What it may ask Cubi for on stdout; anything else is dropped. companion is known from Cubi 0.3.0 (0.2.x does not know service at all: it warns and runs no service). Cubi skips a name it does not know with a warning; this schema refuses it.", "x-stability": "experimental" }
           },
           "patternProperties": { "^x-": {} },
           "additionalProperties": false,

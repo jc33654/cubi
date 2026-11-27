@@ -70,7 +70,8 @@ public enum PluginManifest {
         }
         if let id = m["id"]?.string, id != folder { throw LoadError.folderMismatch(folder: folder, id: id) }
         if isTool {
-            return Loaded(plugin: .tool(try ToolPlugin.parse(m, baseDirectory: baseDirectory, home: home)), warnings: unknownKeys(m, Self.toolKeys))
+            return Loaded(plugin: .tool(try ToolPlugin.parse(m, baseDirectory: baseDirectory, home: home)),
+                          warnings: unknownKeys(m, Self.toolKeys) + ToolPlugin.unknownServiceEvents(m))
         }
         return Loaded(plugin: .agent(try ManifestPlugin.parse(m)), warnings: unknownKeys(m, Self.agentKeys))
     }

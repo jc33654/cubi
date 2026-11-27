@@ -35,7 +35,7 @@ private func chars(_ count: Int) -> String { String(repeating: String(P.sounds.s
     // Every kind maps back to its manifest name.
     for k in ToolPlugin.ServiceEvent.allCases {
         let o: [String: JSONValue] = ["type": s(k.rawValue), "title": s(knock), "text": s(knock), "id": n(0), "effect": s(shake),
-                                      "from": s(knock), "data": data, "ok": .bool(true)]
+                                      "from": s(knock), "data": data, "ok": .bool(true), "show": .bool(true)]
         #expect(try event(o).get().kind == k)
     }
 }
@@ -128,7 +128,7 @@ private let forbidden = "不能有控制字元、換行或文字方向控制字�
 }
 
 @Test func cubisLinesAreOneJSONObjectEachWithAFixedType() throws {
-    #expect(P.hello() == "{\"protocol\":\(P.version),\"type\":\"hello\"}\n")
+    #expect(P.hello() == "{\"features\":[],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
     #expect(P.call(id: 3, action: "send", args: nil) == "{\"action\":\"send\",\"id\":3,\"type\":\"call\"}\n")
     let args = try JSONDecoder().decode(JSONValue.self, from: Data(P.hello().utf8))
     let call = try JSONDecoder().decode(JSONValue.self, from: Data(P.call(id: 3, action: "send", args: args).utf8))

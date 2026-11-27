@@ -22,6 +22,11 @@ public enum ServiceProtocol {
     /// Sounds and overlay effects are Cubi's own; a service picks one by name.
     public static let sounds: Set<String> = ["knock", "zap", "thud"]
     public static let effects: Set<String> = ["knock", "zap", "shake"]
+    /// What this Cubi can do beyond the above, told to the service in `hello`: `face` (the fourth
+    /// effect), `sticky` (a present that waits for 確認 and answers `confirmed`), `companion` (a
+    /// Cubi that stays on the desktop). Each comes in with the drawing that makes it work, so a
+    /// service never asks for one this Cubi would take and not show.
+    public static let features: [String] = []
     public static let presentFailures: Set<String> = ["busy", "unavailable"]
     /// A `present`'s message, as LAN Nudge's own limit.
     public static let messageLimit = 60
@@ -42,9 +47,12 @@ public enum ServiceProtocol {
         public var seconds: Double
         public var emphasis: Emphasis
         public var color: Int?
+        /// Stays until the user clicks 確認, then Cubi answers `confirmed` (only with `sticky` in `features`).
+        public var sticky: Bool
 
         public init(id: Int, effect: String, from: String, windowShaken: Bool = false, message: String? = nil,
-                    seconds: Double = ServiceProtocol.defaultPresentSeconds, emphasis: Emphasis = .normal, color: Int? = nil) {
+                    seconds: Double = ServiceProtocol.defaultPresentSeconds, emphasis: Emphasis = .normal, color: Int? = nil,
+                    sticky: Bool = false) {
             self.id = id
             self.effect = effect
             self.from = from
@@ -53,6 +61,7 @@ public enum ServiceProtocol {
             self.seconds = seconds
             self.emphasis = emphasis
             self.color = color
+            self.sticky = sticky
         }
     }
 
@@ -66,6 +75,8 @@ public enum ServiceProtocol {
         case log(String)
         /// The answer to a `call` (same id).
         case reply(id: Int, ok: Bool, out: JSONValue?)
+        /// Show or hide the Cubi that stays on the desktop (only with `companion` in `features`).
+        case companion(show: Bool, color: Int?)
 
         public var kind: ToolPlugin.ServiceEvent {
             switch self {
@@ -74,6 +85,7 @@ public enum ServiceProtocol {
             case .state: return .state
             case .log: return .log
             case .reply: return .reply
+            case .companion: return .companion
             }
         }
     }
@@ -113,7 +125,7 @@ public enum ServiceProtocol {
                     id: try id(v), effect: try name(v, "effect", in: effects), from: try text(v, "from", titleLimit),
                     windowShaken: try flag(v, "windowShaken") ?? false, message: try optionalText(v, "message", messageLimit),
                     seconds: try seconds(v), emphasis: try optionalName(v, "emphasis", in: Set(Emphasis.allCases.map(\.rawValue))).flatMap(Emphasis.init) ?? .normal,
-                    color: try paletteIndex(v))))
+                    color: try paletteIndex(v), sticky: try flag(v, "sticky") ?? false)))
             case .state:
                 guard let data = v["data"], data.object != nil else { throw Problem.badField("data", "要是物件") }
                 return .success(.state(data))
@@ -122,6 +134,9 @@ public enum ServiceProtocol {
             case .reply:
                 guard let ok = try flag(v, "ok") else { throw Problem.badField("ok", "要是 true 或 false") }
                 return .success(.reply(id: try id(v), ok: ok, out: v["out"]))
+            case .companion:
+                guard let show = try flag(v, "show") else { throw Problem.badField("show", "必填") }
+                return .success(.companion(show: show, color: try paletteIndex(v)))
             }
         } catch let p as Problem {
             return .failure(p)
@@ -161,8 +176,10 @@ public enum ServiceProtocol {
 
     // MARK: - Cubi to the service
 
-    /// The first line Cubi writes.
-    public static func hello() -> String { line(["type": .string("hello"), "protocol": .number(Double(version))]) }
+    /// The first line Cubi writes, with what it can do (`features`).
+    public static func hello() -> String {
+        line(["type": .string("hello"), "protocol": .number(Double(version)), "features": .array(features.map(JSONValue.string))])
+    }
 
     /// A panel's `service.call`, passed on.
     public static func call(id: Int, action: String, args: JSONValue?) -> String {
@@ -176,6 +193,11 @@ public enum ServiceProtocol {
         var o: [String: JSONValue] = ["type": .string("presented"), "id": .number(Double(id)), "ok": .bool(failure == nil)]
         o["reason"] = failure.map(JSONValue.string)
         return line(o)
+    }
+
+    /// A `sticky` present's 確認 was clicked (same id): the user has seen it.
+    public static func confirmed(id: Int) -> String {
+        line(["type": .string("confirmed"), "id": .number(Double(id))])
     }
 
     private static func line(_ o: [String: JSONValue]) -> String { PluginIO.encode(JSONValue.object(o)) + "\n" }

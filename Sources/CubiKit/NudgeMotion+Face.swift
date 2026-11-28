@@ -1,9 +1,9 @@
 import Foundation
 
-/// The face (做鬼臉, a service's `face`): Cubi Cat puffs up, opens wide and throws up a rainbow that
-/// splashes on the ground, then shuts its mouth. Its eyes stay as they are at rest all along: it
-/// means it, as a cat would. The rainbow's colours never change: only
-/// how far it reaches does, so no spot of the screen flashes. With Reduce Motion: one still, mid-pour.
+/// The face (做鬼臉, a service's `face`): Cubi Cat puffs up, tips its head to the left, opens wide and
+/// lets a short rainbow fall straight down to a puddle at its feet, then shuts its mouth. Its eyes
+/// stay as they are at rest all along: it means it, as a cat would. The rainbow's colours never change: only how far it reaches
+/// does, so no spot of the screen flashes. With Reduce Motion: one still, mid-pour.
 extension NudgeMotion {
     /// The stream from the mouth to the ground, as fractions of that way.
     public struct Rainbow: Sendable, Equatable {
@@ -13,7 +13,7 @@ extension NudgeMotion {
         public var detach = 0.0
         /// The splash on the ground, 0 none to 1 full.
         public var splash = 0.0
-        /// Seconds since it reached the ground: the stream's sway and the droplets' hops (movements).
+        /// Seconds since it reached the ground: the puddle's edge ripples by it (a movement).
         public var phase = 0.0
         public init() {}
     }
@@ -28,6 +28,8 @@ extension NudgeMotion {
     public static let faceMinHold = 0.4
     public static let faceMaxHold = 2.0
     public static var faceFull: Double { faceWindUp + faceOpen + facePour + faceMinHold + faceDetach }
+    /// How far its head tips while it pours, anticlockwise; the mouth tips with it.
+    public static let faceTilt = -0.12
 
     /// The face's time on the card: what the present leaves once the Cubi is in and before it fades.
     public static func faceLength(total: Double, reduceMotion: Bool) -> Double {
@@ -40,6 +42,7 @@ extension NudgeMotion {
         p.cat = CatPose(tail: 0.3, earsBack: 0.4)
         var r = Rainbow()
         guard !reduceMotion else {
+            p.tilt = faceTilt
             p.mouthOpen = 1
             r.reach = 1
             r.splash = 1
@@ -51,8 +54,8 @@ extension NudgeMotion {
         let opened = windUp + open, down = opened + pour, leaving = down + hold, done = leaving + detach
         let t = max(0, t)
 
-        // Nothing jumps: the cheeks puff up over the wind-up and let go as the mouth opens; ears and
-        // tail go back over the wind-up and come back as the stream leaves; it leans in as it opens
+        // Nothing jumps: the cheeks puff up over the wind-up and let go as the mouth opens; ears, tail
+        // and head go over the wind-up and come back as the stream leaves; it leans in as it opens
         // and back as it shuts. It starts and ends as Cubi Cat at rest.
         let opening = min(1, max(0, t - windUp) / max(open, .ulpOfOne))
         let leaves = min(1, max(0, t - leaving) / max(detach, .ulpOfOne))
@@ -61,6 +64,7 @@ extension NudgeMotion {
         p.scaleX = 1 + 0.1 * puff
         p.scaleY = 1 - 0.06 * puff
         p.cat = CatPose(tail: 0.3 * tense, earsBack: 0.4 * tense)
+        p.tilt = faceTilt * tense
         if t < windUp {
             // A tremble that comes and goes.
             let s = t / windUp

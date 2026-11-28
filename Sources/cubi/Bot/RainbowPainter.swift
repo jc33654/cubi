@@ -1,82 +1,61 @@
 import SwiftUI
 import CubiKit
 
-/// The face's rainbow (NudgeMotion.Rainbow): six bands from the mouth down to the ground, a puddle and
-/// hopping drops where it lands. The bands run along the stream and keep their colours, so as it moves
-/// no spot of the screen changes colour back and forth. A thin dark edge keeps it seen on white.
+/// The face's rainbow (NudgeMotion.Rainbow): six upright bands, dark edge included never wider than the
+/// mouth, falling straight down to a small puddle with a wavy edge, a little wider. The bands keep their
+/// colours and places, so as it moves no spot of the screen changes colour back and forth. A thin dark
+/// edge keeps it seen on white.
 enum RainbowPainter {
     static let colors: [Color] = ([0xE53935, 0xFB8C00, 0xFDD835, 0x43A047, 0x1E88E5, 0x8E24AA] as [UInt32]).map {
         BotPainter.swift(RGB(hex: $0))
     }
     private static let edge = Color.black.opacity(0.35)
+    /// The puddle against the mouth's width.
+    static let puddleWidth: CGFloat = 1.3
 
-    /// From `mouth` (that wide) down to `groundY`, landing `lean` points to the side (negative: left).
+    /// From `mouth` straight down to `groundY`, `mouthWidth` across at most.
     static func draw(_ r: NudgeMotion.Rainbow, from mouth: CGPoint, mouthWidth: CGFloat, groundY: CGFloat,
-                     lean: CGFloat, in c: inout GraphicsContext) {
-        let band = mouthWidth * 1.1 / CGFloat(colors.count)
-        let land = CGPoint(x: mouth.x + lean, y: groundY)
-        let bend = CGPoint(x: mouth.x + lean, y: mouth.y + (groundY - mouth.y) * 0.2)
-        func point(_ u: Double) -> CGPoint {
-            let v = 1 - u
-            return CGPoint(x: v * v * mouth.x + 2 * v * u * bend.x + u * u * land.x,
-                           y: v * v * mouth.y + 2 * v * u * bend.y + u * u * land.y)
-        }
-        if r.splash > 0 { drawPuddle(r, at: land, band: band, in: &c) }
-        guard r.reach > r.detach else { return }
-
-        // The stream's middle line, swaying a little more toward the ground; then each band beside it.
-        let steps = 28
-        var middle: [(CGPoint, CGPoint)] = []
-        for i in 0...steps {
-            let u = r.detach + (r.reach - r.detach) * Double(i) / Double(steps)
-            let p = point(u), q = point(min(1, u + 0.01)), back = point(max(0, u - 0.01))
-            let dx = q.x - back.x, dy = q.y - back.y, len = max(0.0001, (dx * dx + dy * dy).squareRoot())
-            let normal = CGPoint(x: -dy / len, y: dx / len)
-            let sway = sin(r.phase * 2 * .pi * 1.2 + u * 3) * mouthWidth * 0.08 * u
-            middle.append((CGPoint(x: p.x + normal.x * sway, y: p.y + normal.y * sway), normal))
-        }
-        func line(offset: CGFloat) -> Path {
-            var path = Path()
-            for (i, (p, n)) in middle.enumerated() {
-                let o = CGPoint(x: p.x + n.x * offset, y: p.y + n.y * offset)
-                if i == 0 { path.move(to: o) } else { path.addLine(to: o) }
+                     in c: inout GraphicsContext) {
+        // Six bands and a dark rim of 0.3 band on each side.
+        let band = mouthWidth / (CGFloat(colors.count) + 0.6), rim = band * 0.3
+        let left = mouth.x - mouthWidth / 2
+        let fall = groundY - mouth.y
+        if r.reach > r.detach {
+            let top = mouth.y + fall * r.detach, bottom = mouth.y + fall * r.reach
+            c.fill(Path(CGRect(x: left, y: top, width: mouthWidth, height: bottom - top)), with: .color(edge))
+            for (i, color) in colors.enumerated() {
+                // A hair wider than its share, so no seam shows between bands (the last one into the rim).
+                c.fill(Path(CGRect(x: left + rim + CGFloat(i) * band, y: top, width: band * 1.05, height: bottom - top)), with: .color(color))
             }
-            return path
         }
-        let width = band * CGFloat(colors.count)
-        // Flat ends like the bands': a round one shows as a dark blob past them.
-        c.stroke(line(offset: 0), with: .color(edge), style: StrokeStyle(lineWidth: width + band * 0.6, lineCap: .butt, lineJoin: .round))
-        // Red on the outside of the bend, as a rainbow has it.
-        let side: CGFloat = lean >= 0 ? -1 : 1
+        if r.splash > 0 { drawPuddle(r, at: CGPoint(x: mouth.x, y: groundY), width: mouthWidth * puddleWidth, band: band, in: &c) }
+    }
+
+    /// Bands as ever smaller pools, one in front of the other, each with a wavy top resting on the
+    /// ground, `width` across with its rim outside; the waves drift slowly by `phase`.
+    private static func drawPuddle(_ r: NudgeMotion.Rainbow, at land: CGPoint, width: CGFloat, band: CGFloat, in c: inout GraphicsContext) {
+        let full = width * r.splash
+        let height = band * 1.6 * r.splash
         for (i, color) in colors.enumerated() {
-            let offset = side * (CGFloat(i) - CGFloat(colors.count - 1) / 2) * band
-            c.stroke(line(offset: offset), with: .color(color), style: StrokeStyle(lineWidth: band * 1.08, lineCap: .butt, lineJoin: .round))
+            let w = full * (1 - CGFloat(i) * 0.12), h = height * (1 - CGFloat(i) * 0.1)
+            let pool = wavy(width: w, height: h, at: land, phase: r.phase + Double(i) * 0.4)
+            // Round joins: a mitred corner would reach past the rim.
+            if i == 0 { c.stroke(pool, with: .color(edge), style: StrokeStyle(lineWidth: band * 0.6, lineJoin: .round)) }
+            c.fill(pool, with: .color(color))
         }
     }
 
-    /// Bands as flattened rings on the ground, and a drop of each colour hopping out and back.
-    private static func drawPuddle(_ r: NudgeMotion.Rainbow, at land: CGPoint, band: CGFloat, in c: inout GraphicsContext) {
-        let full = band * CGFloat(colors.count) * 3.2 * r.splash
-        for (i, color) in colors.enumerated() {
-            let w = full * (1 - CGFloat(i) * 0.13), h = w * 0.22
-            // Every ring rests on the ground: none reaches below it.
-            let ring = Path(ellipseIn: CGRect(x: land.x - w / 2, y: land.y - h, width: w, height: h))
-            if i == 0 { c.stroke(ring, with: .color(edge), lineWidth: band * 0.6) }
-            c.fill(ring, with: .color(color))
+    /// Flat on the ground, a low wavy top that drops to nothing only near the ends.
+    private static func wavy(width: CGFloat, height: CGFloat, at land: CGPoint, phase: Double) -> Path {
+        var p = Path()
+        let steps = 48
+        p.move(to: CGPoint(x: land.x - width / 2, y: land.y))
+        for i in 0...steps {
+            let u = Double(i) / Double(steps)
+            let wave = 0.8 + 0.2 * sin(u * 2 * .pi * 4 + phase * 1.5)
+            p.addLine(to: CGPoint(x: land.x - width / 2 + width * CGFloat(u), y: land.y - height * CGFloat(pow(sin(u * .pi), 0.35) * wave)))
         }
-        for j in 0..<10 {
-            let period = 0.55 + 0.06 * Double(j)
-            let hop = abs(sin(.pi * (r.phase / period + Double(j) * 0.37)))
-            let spread = (Double(j) - 4.5) / 4.5
-            let x = land.x + CGFloat(spread) * full * 0.6
-            let y = land.y - h(j) * band * 6 * CGFloat(hop) * CGFloat(r.splash) - band
-            let d = band * 1.3 * CGFloat(r.splash)
-            let drop = Path(ellipseIn: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
-            c.stroke(drop, with: .color(edge), lineWidth: band * 0.3)
-            c.fill(drop, with: .color(colors[j % colors.count]))
-        }
+        p.closeSubpath()
+        return p
     }
-
-    /// How high drop `j` hops, against the others: the middle ones highest.
-    private static func h(_ j: Int) -> CGFloat { 1 - abs(CGFloat(j) - 4.5) / 6 }
 }

@@ -25,7 +25,8 @@ private let lengths = [ServiceProtocol.presentSeconds.lowerBound, 4, ServiceProt
             for (a, b) in [(now.pose.bodyDX, last.pose.bodyDX), (now.pose.bodyDY, last.pose.bodyDY),
                            (now.pose.scaleX, last.pose.scaleX), (now.pose.scaleY, last.pose.scaleY),
                            (now.pose.cat?.earsBack ?? -1, last.pose.cat?.earsBack ?? -1),
-                           (now.pose.cat?.tail ?? -1, last.pose.cat?.tail ?? -1)] {
+                           (now.pose.cat?.tail ?? -1, last.pose.cat?.tail ?? -1),
+                           (now.pose.tilt, last.pose.tilt)] {
                 #expect(abs(a - b) <= 0.02)
             }
             #expect(now.rainbow.detach <= now.rainbow.reach)
@@ -50,9 +51,10 @@ private let lengths = [ServiceProtocol.presentSeconds.lowerBound, 4, ServiceProt
         resting.cat = CatPose()
         #expect(M.face(at: 0, length: length, reduceMotion: false).pose == resting)
         #expect(end.pose == resting)
-        // Midway it pours: mouth open, stream down.
+        // Midway it pours: mouth open, stream down, head tipped anticlockwise.
         let mid = M.face(at: min(length, M.faceFull) * 0.6, length: length, reduceMotion: false)
         #expect(mid.rainbow.reach == 1 && mid.pose.mouthOpen > 0)
+        #expect(abs(mid.pose.tilt - M.faceTilt) < 1e-9 && M.faceTilt < 0)
     }
     // The card leaves the face what the entrance and the fade do not take.
     #expect(M.faceLength(total: 4, reduceMotion: false) == 4 - M.bounceLength - M.fadeLength)
@@ -65,6 +67,7 @@ private let lengths = [ServiceProtocol.presentSeconds.lowerBound, 4, ServiceProt
         #expect(M.face(at: t, length: 3, reduceMotion: true) == still)
     }
     #expect(still.pose.eyeShape == BotPose().eyeShape && still.pose.mouthOpen == 1)
+    #expect(still.pose.eyeWidth == BotPose().eyeWidth && still.pose.tilt == M.faceTilt)
     #expect(still.rainbow.reach == 1 && still.rainbow.detach == 0 && still.rainbow.splash == 1 && still.rainbow.phase == 0)
 }
 

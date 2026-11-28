@@ -71,8 +71,8 @@ extension IconRenderer {
             : CompanionMotion.react(effect: effect, at: t, reduceMotion: reduce)
         let index = env["CUBI_RENDER_COLOR"].flatMap(Int.init).flatMap { SessionPalette.colors.indices.contains($0) ? $0 : nil } ?? 7
         let side = 72 / 0.8
-        // Room between the bubble and the cat for its tail.
-        let view = HStack(alignment: .bottom, spacing: 28) {
+        // Room right of the cat for its tail.
+        let view = HStack(alignment: .bottom, spacing: 8) {
             if effect != "idle" {
                 NudgeBubble(title: ServiceOverlay.title(effect: effect, from: "alpha"), plugin: "LAN Nudge").padding(.bottom, 20)
             }
@@ -80,11 +80,11 @@ extension IconRenderer {
                 .frame(width: side, height: side)
                 .rainbowMouth()
         }
-        .padding(.trailing, effect == "face" ? FaceCard.lane : 40)
+        .padding(.trailing, 40)
         .padding(.leading, 40)
         .padding(.top, 50)
-        .padding(.bottom, effect == "face" ? 80 : 20)
-        .rainbow(rainbow, pose: pose, lean: FaceCard.lean, ground: 8)
+        .padding(.bottom, 20)
+        .rainbow(rainbow, pose: pose)
         .background(desktop(env["CUBI_RENDER_BG"]))
         return writePNG(ImageRenderer(content: view), scale: 2, to: path)
     }

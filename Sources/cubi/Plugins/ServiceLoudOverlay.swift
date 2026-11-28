@@ -46,19 +46,21 @@ struct ServiceLoudView: View {
         let side = diameter / 0.8
         let centerY = screen.height * 0.6
         // The rainbow comes from where Cubi Cat stops, in the middle: its puddle stays there.
-        var mouth = (center: CGPoint.zero, width: CGFloat(0))
+        var mouth = (center: CGPoint.zero, width: CGFloat(0), feet: CGFloat(0))
         if face {
-            // Cubi Cat throws up from the moment it stops until it rolls on, down to the screen's
-            // bottom. The face starts and ends at rest, as Cubi Cat rolls; rolling off, it leaves the
-            // puddle, which shrinks away (a movement, not a flash).
+            // Cubi Cat throws up from the moment it stops until it rolls on, down to its feet. The face
+            // starts and ends at rest, as Cubi Cat rolls; rolling off, it leaves the puddle, which
+            // shrinks away (a movement, not a flash).
             let travel = NudgeMotion.rollTime(total: request.seconds)
             let held = max(0, request.seconds - 2 * travel)
             (pose, rainbow) = NudgeMotion.face(at: roll.holding ? roll.heldFor : t < travel ? 0 : held, length: held, reduceMotion: false)
             if !roll.holding && t >= travel {
                 rainbow.splash = max(0, 1 - (t - (request.seconds - travel)) / max(travel, .ulpOfOne))
             }
-            let m = BotPainter.mouth(pose, size: CGSize(width: side, height: side))
-            mouth = (CGPoint(x: screen.width / 2 - side / 2 + m.center.x, y: centerY - side * 0.08 - side / 2 + m.center.y), m.width)
+            let canvas = CGSize(width: side, height: side), canvasTop = centerY - side * 0.08 - side / 2
+            let m = BotPainter.mouth(pose, size: canvas)
+            mouth = (CGPoint(x: screen.width / 2 - side / 2 + m.center.x, y: canvasTop + m.center.y), m.width,
+                     canvasTop + BotPainter.feet(size: canvas))
         }
         pose.tilt += roll.angle
         let top = centerY - diameter / 2
@@ -81,9 +83,7 @@ struct ServiceLoudView: View {
         .overlay {
             if face {
                 Canvas { ctx, _ in
-                    // The puddle sits a little above the screen's bottom, so all of it shows.
-                    RainbowPainter.draw(rainbow, from: mouth.center, mouthWidth: mouth.width, groundY: screen.height - 24,
-                                        lean: diameter * 0.25, in: &ctx)
+                    RainbowPainter.draw(rainbow, from: mouth.center, mouthWidth: mouth.width, groundY: mouth.feet, in: &ctx)
                 }
                 .allowsHitTesting(false)
             }
@@ -103,7 +103,7 @@ struct ServiceLoudView: View {
                 .rainbowMouth()
         }
         .frame(width: screen.width, height: screen.height)
-        .rainbow(rainbow, pose: pose, lean: diameter * 0.15, ground: 24)
+        .rainbow(rainbow, pose: pose)
         .opacity(opacity)
     }
 

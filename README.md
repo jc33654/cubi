@@ -64,7 +64,7 @@
 - 🪟 **拖出來變浮動視窗** — 沒瀏海的螢幕、外接螢幕都能用，拖回頂端就回去。
 - 🔌 **其他 agent 也能接** — 一份 manifest 就能讓別的 agent 的 session 出現在島上（目前只能監看）。
 - 🧰 **工具插件** — 一個 HTML 面板加一張白名單指令表就是一個插件，從選單打開；還能在每個 session 的資訊窗掛一塊自己的內容。
-- 🗓️ **工時進行事曆** — 內建的 sprint 插件把 session 有在做的時段寫進你選的行事曆、對到 Jira 工單，sprint 結束時回顧頁有估點 vs 實際、burndown 與投入時數。
+- 🗓️ **工時進行事曆** — sprint 套件（另外安裝，見「安裝」）把 session 有在做的時段寫進你選的行事曆、對到 Jira 工單，sprint 結束時回顧頁有估點 vs 實際、burndown 與投入時數。
 
 <p align="center">
   <img src="docs/images/approval.png" width="640" alt="審批卡片：alpha 想要執行指令，拒絕／在終端處理／總是允許／允許"><br>
@@ -101,17 +101,25 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi/main/scripts/install.s
 1. 到 [Releases](https://github.com/jc33654/cubi/releases) 下載 `Cubi.zip`，解開拖到 `~/Applications`。
 2. 第一次打開會被擋：到「系統設定 › 隱私權與安全性」，在下方找到 Cubi 被阻擋的訊息，按「強制打開」，再確認一次（依 Apple 2024-08-06 的公告 [Updates to runtime protection in macOS Sequoia](https://developer.apple.com/news/?id=saqachfa)：macOS Sequoia 起不能再用 Control-click（右鍵）「打開」略過，要到系統設定的隱私權與安全性；按鈕字樣取自 macOS 26 的系統設定）。
 
-每一版都用同一張自簽憑證簽，更新後 Automation 授權不用重做（推論，依 TCC 以 designated requirement 認 app 的規則）。
+0.3.0 換了簽章憑證（舊的 2027 年到期），從 0.2.x 升上來時，有些權限要再給一次（自動化會再問是實測；完整清單見 [docs/CHANGELOG.md](docs/CHANGELOG.md) 的「升級注意」）。之後用同一張憑證簽的版本，自動化授權應該不用重做（推論，依 TCC 以 designated requirement 認 app 的規則）。套件存在鑰匙圈的密碼（例如 sprint 的 Jira token）不一樣：每次更新後第一次讀取時會再問一次，按「允許」（實測，同一張憑證也會問）。
 
-`Cubi.zip` 只有 app 本身。內建的 sprint 套件與範例套件是選用的，要用的話從原始碼裝，版本要跟你裝的 Cubi 一致（下面第一行會讀你裝的 Cubi 版本，clone 同一版）：
+`Cubi.zip` 只有 app 本身，套件都另外裝：
 
-```
-git clone --branch "v$(~/Applications/Cubi.app/Contents/MacOS/cubi --version | cut -d' ' -f2)" --depth 1 https://github.com/jc33654/cubi.git
-cd cubi
-scripts/install-plugin.sh docs/plugins/sprint
-```
+- **sprint**（Jira 工單、估點與實際、時數、回顧圖表）：放在另一個 repo：`jc33654/cubi-sprint`（**尚未公開**，連結會在公開後補上；在那之前下面這行指令會失敗）。沒裝 Cubi 也能用瀏覽器開同一個面板，說明在那個 repo 的 README。
 
-裝完到設定 › 插件按「重新載入」。範例套件同理（`scripts/install-plugin.sh docs/plugins/example-tool`）。各版的變化見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/install.sh | bash
+  ```
+
+- **範例套件**：從原始碼裝，版本要跟你裝的 Cubi 一致（下面第一行會讀你裝的 Cubi 版本，clone 同一版）：
+
+  ```
+  git clone --branch "v$(~/Applications/Cubi.app/Contents/MacOS/cubi --version | cut -d' ' -f2)" --depth 1 https://github.com/jc33654/cubi.git
+  cd cubi
+  scripts/install-plugin.sh docs/plugins/example-tool
+  ```
+
+裝完到設定 › 插件按「重新載入」。各版的變化見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
 ### 從原始碼建置
 
@@ -197,9 +205,11 @@ open ~/Applications/Cubi.app
 
 ## 插件
 
-一個 HTML 面板加一張指令表就是一個套件，放在 `~/Library/Application Support/cubi/plugins/<id>/`，從選單打開；還能在每個 session 的資訊窗掛一塊自己的內容。面板的 JavaScript 只能呼叫表裡的指令，每個參數都有型別，不經 shell。從 [自建套件指南](docs/plugins/guide.md) 開始，約 10 分鐘做出第一個；逐欄位規格與相容承諾在 [docs/plugins/reference.md](docs/plugins/reference.md)，要讓 Claude Code 幫忙寫就貼 [提示範本](docs/plugins/claude-prompt.md)。內建的 sprint 套件（Jira 工單、估點與實際、時數、回顧圖表）說明在 [docs/plugins/sprint/README.md](docs/plugins/sprint/README.md)。接其他 agent 的 agent 套件還在實驗中，只能監看。
+一個 HTML 面板加一張指令表就是一個套件，放在 `~/Library/Application Support/cubi/plugins/<id>/`，從選單打開；還能在每個 session 的資訊窗掛一塊自己的內容。面板的 JavaScript 只能呼叫表裡的指令，每個參數都有型別，不經 shell。從 [自建套件指南](docs/plugins/guide.md) 開始，約 10 分鐘做出第一個；逐欄位規格與相容承諾在 [docs/plugins/reference.md](docs/plugins/reference.md)，要讓 Claude Code 幫忙寫就貼 [提示範本](docs/plugins/claude-prompt.md)。接其他 agent 的 agent 套件還在實驗中，只能監看。
 
-**背景服務（實驗中，預設關）**：套件可以帶一個常駐的背景程式（manifest 的 `service`），在設定頁那個套件的卡片打開「背景服務」才會啟動。它可以在島上顯示一行通知、在螢幕右下角叫出圓形 Cubi 提醒（敲門、觸電、震動，可附一句話），面板也能跟它對話。背景程式的權限（例如區域網路）算它自己的，不沿用 Cubi 的。規格在 [reference.md](docs/plugins/reference.md) 的「背景服務」一節。
+**背景服務（實驗中，預設關）**：套件可以帶一個常駐的背景程式（manifest 的 `service`），在設定頁那個套件的卡片打開「背景服務」才會啟動。它可以在島上顯示一行通知、在螢幕右下角叫出圓形 Cubi 提醒（敲門、觸電、震動、做鬼臉，可附一句話，也可以停在原地等使用者按「確認」），面板也能跟它對話。背景程式的權限（例如區域網路）算它自己的，不沿用 Cubi 的。規格在 [reference.md](docs/plugins/reference.md) 的「背景服務」一節。
+
+**sprint 套件**：Jira 工單、估點與實際、時數、回顧圖表。放在另一個 repo：`jc33654/cubi-sprint`（**尚未公開**），安裝見上面「安裝」一節。
 
 **LAN Nudge 套件**：同一個區域網路的 Mac 互戳，提醒由 Cubi 呈現，可以跟 LAN Nudge App 互通。放在另一個 repo：`jc33654/cubi-lan-nudge`（**尚未公開**，連結會在公開後補上）。需要 Cubi 0.3.0 以上；下面這行指令要等那個 repo 公開、第一個 Release 發佈後才能用，在那之前會失敗：
 

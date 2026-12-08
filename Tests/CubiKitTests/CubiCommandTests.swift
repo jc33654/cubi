@@ -72,14 +72,15 @@ private func modesInMain() throws -> Set<String> {
     let argv = words + ["x", "--new-session", "~/某專案", "--prompt", "…"]
     let run = try #require(CubiCommand.toolRun(argv))
     #expect(run.args == ["x", "--new-session", "~/某專案", "--prompt", "…"])
-    let sprint = try ToolPlugin.load(url: repo.appendingPathComponent("docs/plugins/sprint/manifest.json"), home: "/Users/me")
+    // sprint's manifest.json from jc33654/cubi-sprint 34c85b0, kept as a fixture (PluginManifestTests).
+    let sprint = try ToolPlugin.load(url: repo.appendingPathComponent("Tests/Fixtures/sprint/manifest.json"), home: "/Users/me")
     #expect(throws: ToolPlugin.InvokeError.argumentCount(expected: 1, got: 5)) { try sprint.invocation(action: run.action, args: run.args) }
 }
 
 @Test func anActionNameNeverStartsLikeAFlag() {
     for m in CubiCommand.modes { #expect(!ToolPlugin.isValidActionName(m), "\(m)") }
     #expect(!ToolPlugin.isValidActionName("--install-hooks") && !ToolPlugin.isValidActionName("--version"))
-    // Names that start with `.` or `_` from the sprint plugin's own code (store.py:75 the lock file
+    // Names that start with `.` or `_` from the sprint plugin's own code (jc33654/cubi-sprint 34c85b0, store.py:75 the lock file
     // `.lock`, sprint.py:78 the result key `_raw`), and one that starts with a digit from the docs
     // (docs/plugins/reference.md: the Claude Code version `2.1.322`), which is all letters-digits-dots.
     #expect(!ToolPlugin.isValidActionName(".lock") && !ToolPlugin.isValidActionName("_raw"))

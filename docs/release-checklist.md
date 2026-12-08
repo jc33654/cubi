@@ -7,11 +7,14 @@
 - 本機有 `cubi-dev` 憑證：`make cert` 印出 `identity 'cubi-dev' found`。
 - GitHub repo 的 Settings → Secrets and variables → Actions 有 `CUBI_CERT_P12` 與 `CUBI_CERT_PASSWORD`，而且是 `.github/workflows/release.yml` 裡 `SIGNING_LEAF` 那張憑證匯出的（換過憑證就要重新匯出、更新這兩個）。不是那張的話，`release` workflow 的驗證步驟會失敗，不會發出去。
 
-## 跟 LAN Nudge 套件一起發（v0.3.0）
+## 跟 LAN Nudge、sprint 套件一起發（v0.3.0）
 
-v0.3.0 跟 `jc33654/cubi-lan-nudge` 的第一個 Release 一起發，照這個順序。發之前那個 repo 要先公開，並把 Cubi README「插件」一節與 CHANGELOG 裡的 repo 名稱換成連結。本機試裝（下面「4. 本機試裝這個 zip」那一節）時先放套件、再 `make run`：反過來 Cubi 會照舊的套件清單啟動。
+v0.3.0 跟 `jc33654/cubi-sprint` 的 v0.1.0、`jc33654/cubi-lan-nudge` 的第一個 Release 一起發，照這個順序。發之前這兩個 repo 要先公開，並把 Cubi README（「安裝」與「插件」兩節）、CHANGELOG、docs 裡的 repo 名稱換成連結（`git grep -n 'jc33654/cubi-sprint\|jc33654/cubi-lan-nudge'` 找得到全部），同時拿掉「尚未公開」的字樣。本機試裝（下面「4. 本機試裝這個 zip」那一節）時先放套件、再 `make run`：反過來 Cubi 會照舊的套件清單啟動。
 
-1. **先發套件**，照套件 repo README 的「發佈」。
+**這版包含**：CHANGELOG v0.3.0 列的全部項目，其中背景服務提醒的後半段是 a982166（協定擴充：features、sticky、confirmed）、b53f3c1（Cubi Cat 畫法）、806c4ba（做鬼臉、點確認才消失）、0c12823（做鬼臉改畫法），耗電改善是 5d40a21，以及 sprint 搬出 Cubi 的原始碼。**不含桌面上常駐的 Cubi Cat（`companion`）**：`features` 只有 `face`、`sticky`，收到 `companion` 只寫 log。發版前確認 `Sources/CubiKit/ServiceProtocol.swift` 的 `features` 仍是這兩個。
+
+0. **先發 sprint v0.1.0**，照 `jc33654/cubi-sprint` README 的「開發」一節；Release 頁有 `sprint.zip` 與 `sprint.zip.sha256`，用它的一行安裝指令從網路裝一次，Cubi 裡「插件 → 重新載入」後面板照常。它的 manifest 跟 Cubi v0.2.0 帶的那份相同，v0.2.x 的 Cubi 應該也能用，不必跟 Cubi 綁在同一天（推論：manifest 相同；面板在 0.2.x 上沒有實測）。
+1. **再發 LAN Nudge 套件**，照套件 repo README 的「發佈」。
    - 發之前：`scripts/install.sh` 的 `REQUIREMENT` 已經填好（不是 `''`）。
    - 發完：Actions 的 release log 裡「The tag is on main and upstream's pinned tag is present」這一步通過（看得到 `origin/main`，upstream 的 tag 解得出 commit）；Release 頁有 `lan-nudge.zip` 與 `lan-nudge.zip.sha256`。
    - 在 Release 頁編輯 notes（自動產生的），第一行加上「需要 Cubi 0.3.0 以上（跟這版同時發佈）」。
@@ -36,7 +39,7 @@ grep 'public static let version' Sources/CubiKit/CubiKit.swift                  
 ## 2. 測試
 
 ```sh
-make test && make plugin-test
+make test
 ```
 
 兩個都要全過。
@@ -65,7 +68,7 @@ CUBI_LOCAL_ZIP=build/Cubi.zip bash scripts/install.sh
 - 島正常出現，機器人照常更新。
 - 設定 › Claude Code 顯示 hooks「已安裝」。
 - 設定 › 插件 沒有紅字。
-- sprint 從原始碼重裝一次，確認照常：`scripts/install-plugin.sh docs/plugins/sprint`，再到設定 › 插件按「重新載入」、打開 sprint 面板。
+- sprint 用它自己的安裝指令重裝一次（還沒發 Release 時用 cubi-sprint 打包的 zip：在那個 repo 跑 `sh scripts/build.sh dist && SPRINT_LOCAL_ZIP=dist/sprint.zip bash scripts/install.sh`），再到設定 › 插件按「重新載入」、打開 sprint 面板，確認照常。
 
 ## 5. 推 main，等 CI 綠
 
@@ -90,11 +93,13 @@ Actions 裡的 `release` workflow 會依序：跑測試、用 secrets 裡的憑�
 
 ## 8. 從網路裝一次
 
-README 與 CHANGELOG 叫使用者 `git clone --branch v0.2.0` 裝 sprint，這個 tag 要第 6 步推上去之後才存在；確認一下：
+README 叫使用者 `git clone --branch v<版本>` 裝範例套件，這個 tag 要第 6 步推上去之後才存在；確認一下：
 
 ```sh
-D=$(mktemp -d) && git clone -q --branch "v$(~/Applications/Cubi.app/Contents/MacOS/cubi --version | cut -d' ' -f2)" --depth 1 https://github.com/jc33654/cubi.git "$D/cubi" && ls "$D/cubi/scripts/install-plugin.sh"
+D=$(mktemp -d) && git clone -q --branch "v$(~/Applications/Cubi.app/Contents/MacOS/cubi --version | cut -d' ' -f2)" --depth 1 https://github.com/jc33654/cubi.git "$D/cubi" && ls "$D/cubi/scripts/install-plugin.sh" "$D/cubi/docs/plugins/example-tool/manifest.json"
 ```
+
+sprint 不在這裡裝：用 `jc33654/cubi-sprint` README 的一行安裝指令（第 0 步已經從網路裝過一次）。
 
 再用安裝腳本從網路裝一次：
 

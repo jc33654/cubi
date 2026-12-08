@@ -30,7 +30,7 @@ schema 檔比 Cubi 嚴格一點：不認得的欄位在 schema 是錯誤，在 C
 
 ## 工具套件 manifest
 
-範例：`docs/plugins/example-tool/`（最小）、`docs/plugins/sprint/`（完整）。
+範例：`docs/plugins/example-tool/`（最小）；完整的例子是另一個 repo 的 sprint 套件（`jc33654/cubi-sprint`）。
 
 | 欄位 | 必填 | 說明 | 穩定度 | 出處 |
 |---|---|---|---|---|
@@ -293,7 +293,7 @@ stdout（`hook-io.schema.json#/$defs/tickOutput`）：
 
 ## 檔案佈局與安裝
 
-- 整個套件資料夾複製到 `plugins/<id>/` 就能用（`panel.file` 用相對路徑、`run` 用 `$plugin/…`）。從原始碼裝內建範例：`scripts/install-plugin.sh docs/plugins/sprint`（複製時排除 `tests`、`__pycache__`）。
+- 整個套件資料夾複製到 `plugins/<id>/` 就能用（`panel.file` 用相對路徑、`run` 用 `$plugin/…`）。從原始碼裝範例：`scripts/install-plugin.sh docs/plugins/example-tool`（複製時排除 `tests`、`__pycache__`）。
 - 套件自己的資料別放在 `plugins/<id>/` 裡（重裝會被覆蓋），放 `~/Library/Application Support/cubi/<id>/` 之類。
 
 ## 命令列

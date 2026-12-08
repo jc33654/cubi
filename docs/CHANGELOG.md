@@ -2,16 +2,23 @@
 
 ## v0.3.0（未發佈）
 
-距上一版 v0.2.0 的變化。跟 LAN Nudge 套件（`jc33654/cubi-lan-nudge`）的第一個 Release 一起發。
+距上一版 v0.2.0 的變化。跟 LAN Nudge 套件（`jc33654/cubi-lan-nudge`）的第一個 Release、sprint 套件（`jc33654/cubi-sprint`）的 v0.1.0 一起發。
 
 ### 升級注意
 
 這版換了簽章憑證（舊的 2027 年到期，新的有效到 2036 年）。macOS 記住的權限綁的是舊憑證，有些之前給過的要再給一次：
 
 - **行事曆、文件檔案夾**：用到時會再問一次，按「允許」。
-- **自動化**（點 Cubiii 跳到終端機或 Ghostty 用的）：第一次跳的時候會再問一次，按「好」。如果點了沒反應，到系統設定 › 隱私權與安全性 › 自動化，確認 Cubi 底下的終端機／Ghostty 是開的。
+- **自動化**（點 Cubiii 跳到終端機或 Ghostty 用的）：第一次跳的時候會再問一次，按「好」（實測）。如果點了沒反應，到系統設定 › 隱私權與安全性 › 自動化，確認 Cubi 底下的終端機／Ghostty 是開的。
 - **通知**：如果沒有跳出詢問、之後也收不到通知，到系統設定 › 通知 › Cubi 確認是開的。
 - **登入時啟動**：在選單列的 Cubi 選單確認「登入時啟動」還勾著。
+- **套件存在鑰匙圈的密碼**（例如 sprint 的 Jira token）：這跟換憑證無關，每次更新 Cubi 後第一次讀取都會再問一次，按「允許」（實測，同一張憑證也會問）。
+
+sprint 套件搬到自己的 repo `jc33654/cubi-sprint`，不再放在 Cubi 的原始碼裡：
+
+- 已經裝好的 sprint 照常可用，資料位置（`~/Library/Application Support/cubi/sprint/`）不變。
+- 要更新就跑它的一行安裝指令（見 [README](../README.md) 的「安裝」），再到設定 › 插件按「重新載入」。
+- 沒裝 Cubi 的人也能用：sprint 有瀏覽器版，說明在它的 README。
 
 ### 新功能
 
@@ -23,6 +30,8 @@
   - 島上一行通知（標題加套件名稱），同一個服務 5 秒最多一則。
   - 螢幕右下角的圓形 Cubi：敲門像乒乓球彈進來、觸電從右邊滾進來（✕ 眼加黃光）、震動從右緣探頭。白色對話泡泡寫著誰、附帶的一句話（最多 60 字）與套件名稱，配音效；服務可以指定顏色（島上機器人的調色盤）與顯示幾秒。
   - 超～醒目：巨大的 Cubi 滾到螢幕中央做表情再滾出去。Cubi 不另外限制次數、也不問收到的人願不願意：要不要送由套件自己把關（例如收的人在套件裡先同意）。一次只會有一張，跟一般提醒一樣。
+  - 第四種提醒「做鬼臉」：戴貓耳的 Cubi Cat 吐一道彩虹，至少顯示 4 秒。
+  - 點確認才消失：服務可以要求提醒播完停在原地，使用者按泡泡上的「確認」才收起來，Cubi 會告訴服務「已確認」（例如 LAN Nudge 用來回已讀）。螢幕鎖定或休眠時先收起，回來再放回。
   - 開了「減少動態效果」時不動；閃動每秒最多 2 次；螢幕鎖定或休眠時立刻收掉。
 - **面板跟背景服務對話**：`service.call`、`service.state` 與 `cubiservicestate` 事件，見 [plugins/reference.md](plugins/reference.md)。
 - **LAN Nudge 套件**（另外安裝）：同一個區域網路的 Mac 互戳，可以跟 LAN Nudge App 互通。在 `jc33654/cubi-lan-nudge`，安裝方式見 [README](../README.md) 的「插件」。
@@ -42,6 +51,9 @@
 ### 相容
 
 - 舊版 Cubi 讀到 `service` 只警告、不啟動。`service` 與面板的 `service.*` 都是 experimental，之後的版本可能改變。
+- Cubi 一連上服務就告訴它這版做好了哪些額外功能（`hello` 的 `features`，這版是做鬼臉與點確認才消失），服務只用列出來的。新版套件在舊一點的 Cubi 上只是少了新功能。
+- manifest 的 `service.events` 遇到這版 Cubi 不認得的名稱會略過並警告，套件照常載入。
+- `companion`（桌面上常駐的 Cubi Cat）這個名稱已經認得，但這版還不會畫，收到會丟掉並寫 log；之後的版本才有。
 
 ## v0.2.0
 
@@ -64,7 +76,7 @@
   - 規格是 schema 1，有相容承諾。
   - 有自建套件指南、JSON Schema，以及給 Claude Code 的提示範本，見 [plugins/guide.md](plugins/guide.md)。
   - 新指令 `cubi --validate-plugin <資料夾>` 可以在載入前檢查。
-- **sprint 套件**：Jira 工單、估點與實際、時數、計時、回顧圖表、AI 估點、寫進行事曆。說明在 [plugins/sprint/README.md](plugins/sprint/README.md)。
+- **sprint 套件**：Jira 工單、估點與實際、時數、計時、回顧圖表、AI 估點、寫進行事曆。說明在 [plugins/sprint/README.md](https://github.com/jc33654/cubi/blob/v0.2.0/docs/plugins/sprint/README.md)（v0.2.0 的版本；之後搬到 `jc33654/cubi-sprint`）。
 - **受限模式的 session**：套件把別人寫的文字（例如工單內容）交給 Claude 時，用 Claude Code 的受限模式開，只能執行套件指定的動作。
 - **專注獎勵**（預設關）：所有 session 在忙的時間每滿 25 分鐘得一顆星星，在設定頁「專注」打開。
 - **設定頁改版**：左側導覽、卡片，淺色深色各一套。

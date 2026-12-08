@@ -191,7 +191,7 @@ elif sys.argv[1] == "info":
 
 ## 下一步
 
-- 想看完整的例子：`docs/plugins/sprint/`（Jira 工單、時數、回顧圖表）。
+- 想看完整的例子：sprint 套件，在另一個 repo `jc33654/cubi-sprint`（Jira 工單、時數、回顧圖表）。
 - 哪些欄位承諾相容（stable）、哪些還在變（experimental）：見 [reference.md](reference.md) 的穩定度欄。
 - 套件的資料別放在 `plugins/<id>/` 裡（重裝會被覆蓋），放 `~/Library/Application Support/cubi/<id>/` 之類；腳本用家目錄組出這個路徑，例如 Python 的 `os.path.expanduser("~/Library/Application Support/cubi/hello")`。
 - 離線畫面時 Cubi 會給腳本 `CUBI_RENDER=1`，意思是「這是乾跑」。建議讓腳本讀一個自己的環境變數決定資料夾，有 `CUBI_RENDER` 又沒設那個變數時就不寫檔：

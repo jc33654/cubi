@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import CubiKit
 
-// Inputs: the repo's three manifests (docs/plugins/*), each changed in one field. Every changed
+// Inputs: three real manifests (docs/plugins/example-*, and sprint's fixture), each changed in one field. Every changed
 // value is a constant from the code (supportedSchema, timeoutRange, the parsers' key lists), a
 // value derived from one, 1e300 (the value ToolPlugin.seconds names as trapping Int(Double)), or
 // an observation from the batch-49 audit ("x" schema and kind "Tool" both loaded before).
@@ -10,8 +10,14 @@ import Foundation
 private let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 private let home = "/Users/me"
 
+/// sprint lives in its own repo (jc33654/cubi-sprint); Tests/Fixtures/sprint/manifest.json is its
+/// manifest.json at 34c85b0 byte for byte (sha256 d3730202…, the same as Cubi v0.2.0's).
+private func folderURL(_ folder: String) -> URL {
+    repo.appendingPathComponent(folder == "sprint" ? "Tests/Fixtures/sprint" : "docs/plugins/\(folder)")
+}
+
 private func manifest(_ folder: String) throws -> JSONValue {
-    try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: repo.appendingPathComponent("docs/plugins/\(folder)/manifest.json")))
+    try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: folderURL(folder).appendingPathComponent("manifest.json")))
 }
 
 private func with(_ v: JSONValue, _ key: String, _ new: JSONValue?) -> JSONValue {
@@ -21,7 +27,7 @@ private func with(_ v: JSONValue, _ key: String, _ new: JSONValue?) -> JSONValue
 }
 
 private func check(_ m: JSONValue, folder: String) throws -> PluginManifest.Loaded {
-    try PluginManifest.check(m, folder: folder, baseDirectory: repo.appendingPathComponent("docs/plugins/\(folder)").path, home: home)
+    try PluginManifest.check(m, folder: folder, baseDirectory: folderURL(folder).path, home: home)
 }
 
 @Test func repoManifestsLoadWithoutWarnings() throws {

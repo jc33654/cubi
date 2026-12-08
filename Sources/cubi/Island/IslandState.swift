@@ -6,57 +6,6 @@ enum IslandMode: Equatable {
     case hidden, compact, expanded
 }
 
-/// One robot on the island. `model` is advanced inside the Canvas draw closure every frame, so it
-/// is kept out of observation on purpose: observing it would re-render the whole island per frame.
-@MainActor
-@Observable
-final class BotRuntime: Identifiable {
-    let id: String
-    var name: String
-    /// The colour the palette assigned; `color` is this unless the user picked one.
-    var autoColor: RGB
-    var color: RGB
-    var shape: BotShape = .square
-    /// One line of what the session is doing right now.
-    var ticker = ""
-    var stateLabel = "idle"
-    var contextPercent: Double = 0
-    var modelName: String?
-    var lastEdit: EditSummary?
-    var agent = "claude-code"
-    /// In the 晚安 zone: off the wing, listed under its own heading.
-    var resting = false
-    var cwd: String?
-    var client = HookClient()
-    var startedAt: Double = 0
-    var prompts = 0
-    var toolCalls = 0
-    var stats = SessionStats()
-    /// When `stats` last changed, so the elapsed time keeps moving between status lines.
-    var statsAt: Date?
-    var costUSD: Double?
-    var transcriptPath: String?
-    /// Birth time of the transcript file, looked up once per path by the coordinator.
-    var transcriptCreatedAt: Date?
-    @ObservationIgnored var model = BotModel()
-    /// Timestamp of the last drawn frame, for a real-time step (0 = not yet drawn).
-    @ObservationIgnored var lastFrame: TimeInterval = 0
-
-    init(id: String, name: String, color: RGB) {
-        self.id = id
-        self.name = name
-        self.autoColor = color
-        self.color = color
-    }
-
-    func apply(_ look: BotLook) {
-        let shape = look.shape ?? .square
-        if self.shape != shape { self.shape = shape }
-        let color = look.colorIndex.map { SessionPalette.colors[max(0, min(SessionPalette.colors.count - 1, $0))] } ?? autoColor
-        if self.color != color { self.color = color }
-    }
-}
-
 @MainActor
 @Observable
 final class IslandState {
@@ -64,7 +13,15 @@ final class IslandState {
         didSet { if mode == .hidden { cancelDrag() } }
     }
     var geometry: NotchGeometry
-    var bots: [BotRuntime] = []
+    var bots: [BotRuntime] = [] {
+        // A robot that came (or went) is drawn on the island's clock, and tells it when it changes.
+        didSet {
+            for bot in bots { bot.onChange = { [weak self] in self?.botClock.changed() } }
+            botClock.changed()
+        }
+    }
+    /// The one clock the wing's robots are stepped and drawn on (BotClock, BotFrames).
+    @ObservationIgnored let botClock = BotClock()
     /// True while something waits for the user (an approval, a question): the island does not auto-close.
     var holdOpen = false
     /// Cards waiting for a decision, oldest first. Set by the coordinator.
@@ -226,6 +183,7 @@ final class IslandState {
         self.pinned = defaults.bool(forKey: Self.pinnedKey)
         self.expandOnHover = defaults.object(forKey: Self.expandOnHoverKey) as? Bool ?? true
         self.botSizeChoice = BotSizeChoice(rawValue: defaults.string(forKey: Self.botSizeKey) ?? "") ?? .regular
+        botClock.bots = { [unowned self] in self.activeBots }
     }
 
     // MARK: - Per-session looks (shape / colour the user picked). The coordinator persists them, so

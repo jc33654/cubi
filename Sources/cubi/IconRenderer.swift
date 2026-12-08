@@ -169,7 +169,7 @@ enum IconRenderer {
             let bot = BotRuntime(id: name, name: name, color: SessionPalette.colors[(i * 2) % SessionPalette.colors.count])
             bot.shape = BotShape.allCases[i % BotShape.allCases.count]
             if i == 2 { bot.resting = true }
-            bot.model.setState(i == 0 ? bs : (bot.resting ? .sleeping : .idle))
+            bot.withModel { $0.setState(i == 0 ? bs : (bot.resting ? .sleeping : .idle)) }
             bot.contextPercent = [92, 35, 0, 12][i % 4]
             if i == 0 {
                 bot.lastEdit = EditSummary(path: "/Users/me/Documents/cubi/Sources/cubi/Island/IslandRootView.swift", added: 2, removed: 1, lines: [
@@ -181,7 +181,7 @@ enum IconRenderer {
                     DiffLine(kind: .context, text: "        }"),
                 ], truncated: false)
             }
-            if bs == .tired { bot.model.contextPercent = 92 }
+            if bs == .tired { bot.withModel { $0.contextPercent = 92 } }
             if i == 0, mode.hasPrefix("focus-miss") { bot.ticker = renderedMiss(mode).ticker }
             if i == 0 {
                 bot.cwd = "/Users/me/Documents/cubi"
@@ -191,7 +191,7 @@ enum IconRenderer {
                 bot.stats = SessionStats(modelDisplayName: "Opus 4.8", projectDir: "/Users/me/Documents/cubi", version: "2.1.312",
                                          effort: "high", totalDurationMS: 4_500_000, apiDurationMS: 1_200_000, linesAdded: 240, linesRemoved: 88)
             }
-            bot.model.update(dt: 0.3, random: { 0.5 })
+            bot.withModel { $0.update(dt: 0.3, random: { 0.5 }) }
             state.bots.append(bot)
         }
         let view = Group {

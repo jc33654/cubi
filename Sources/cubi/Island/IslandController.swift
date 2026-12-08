@@ -116,7 +116,7 @@ final class IslandController {
 
     private func updateLook(mouse: CGPoint, rect: CGRect) {
         let centre = CGPoint(x: rect.midX, y: rect.midY)
-        for bot in state.bots { bot.model.look(at: mouse, from: centre) }
+        for bot in state.bots { bot.look(at: mouse, from: centre) }
     }
 
     private func pointerEntered() {

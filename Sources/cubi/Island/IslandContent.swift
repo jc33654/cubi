@@ -73,7 +73,7 @@ struct IslandContent: View {
             HStack(spacing: IslandState.botSpacing) {
                 ForEach(Array(state.activeBots.enumerated()), id: \.element.id) { index, bot in
                     let dragging = state.draggingBot == bot.id
-                    BotView(bot: bot, paused: state.mode == .hidden)
+                    BotFace(bot: bot, clock: state.botClock, paused: state.mode == .hidden)
                         .frame(width: botSize, height: botSize)
                         .contentShape(Rectangle())
                         .onTapGesture { state.onFocus(bot.id) }

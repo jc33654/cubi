@@ -108,7 +108,7 @@ struct SettingsView: View {
         while true {
             if let c = mascotSpot.center {
                 let m = NSEvent.mouseLocation
-                if last.map({ $0.0 != m || $0.1 != c }) ?? true { mascot.model.look(at: m, from: c) }
+                if last.map({ $0.0 != m || $0.1 != c }) ?? true { mascot.look(at: m, from: c) }
                 last = (m, c)
             }
             do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
@@ -117,12 +117,12 @@ struct SettingsView: View {
 
     /// A setting just changed: Cubiii is happy for a moment (again from the start on every change).
     private func celebrate() {
-        mascot.model.setState(.idle)
-        mascot.model.setState(.happy)
+        mascot.setState(.idle)
+        mascot.setState(.happy)
         calmDown?.cancel()
         calmDown = Task {
             do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
-            mascot.model.setState(.idle)
+            mascot.setState(.idle)
         }
     }
 

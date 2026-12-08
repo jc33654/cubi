@@ -25,8 +25,7 @@ extension SessionCoordinator {
             if bot.name != info.name { bot.name = info.name }
             bot.ticker = info.ticker
             bot.stateLabel = info.botState.rawValue
-            bot.model.waitingBadge = info.waitingBadge
-            bot.model.contextPercent = info.contextPercent
+            bot.setContext(percent: info.contextPercent, badge: info.waitingBadge)
             if bot.contextPercent != info.contextPercent { bot.contextPercent = info.contextPercent }
             if bot.modelName != info.model { bot.modelName = info.model }
             if bot.lastEdit != info.lastEdit { bot.lastEdit = info.lastEdit }
@@ -46,7 +45,7 @@ extension SessionCoordinator {
                     (try? FileManager.default.attributesOfItem(atPath: $0))?[.creationDate] as? Date
                 }
             }
-            bot.model.setState(info.botState)
+            bot.setState(info.botState)
             bots.append(bot)
         }
         if state.draggingBot != nil {

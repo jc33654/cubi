@@ -30,7 +30,7 @@ schema 檔比 Cubi 嚴格一點：不認得的欄位在 schema 是錯誤，在 C
 
 ## 工具套件 manifest
 
-範例：`docs/plugins/example-tool/`（最小）；完整的例子是另一個 repo 的 sprint 套件（`jc33654/cubi-sprint`）。
+範例：`docs/plugins/example-tool/`（最小）；完整的例子是另一個 repo 的 sprint 套件（[jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)）。
 
 | 欄位 | 必填 | 說明 | 穩定度 | 出處 |
 |---|---|---|---|---|

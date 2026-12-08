@@ -2,7 +2,7 @@
 
 ## v0.3.0（未發佈）
 
-距上一版 v0.2.0 的變化。跟 LAN Nudge 套件（`jc33654/cubi-lan-nudge`）的第一個 Release、sprint 套件（`jc33654/cubi-sprint`）的 v0.1.0 一起發。
+距上一版 v0.2.0 的變化。跟 LAN Nudge 套件（[jc33654/cubi-lan-nudge](https://github.com/jc33654/cubi-lan-nudge)）的第一個 Release、sprint 套件（[jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)）的 v0.1.0 一起發。
 
 ### 升級注意
 
@@ -14,7 +14,7 @@
 - **登入時啟動**：在選單列的 Cubi 選單確認「登入時啟動」還勾著。
 - **套件存在鑰匙圈的密碼**（例如 sprint 的 Jira token）：這跟換憑證無關，每次更新 Cubi 後第一次讀取都會再問一次，按「允許」（實測，同一張憑證也會問）。
 
-sprint 套件搬到自己的 repo `jc33654/cubi-sprint`，不再放在 Cubi 的原始碼裡：
+sprint 套件搬到自己的 repo [jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)，不再放在 Cubi 的原始碼裡：
 
 - 已經裝好的 sprint 照常可用，資料位置（`~/Library/Application Support/cubi/sprint/`）不變。
 - 要更新就跑它的一行安裝指令（見 [README](../README.md) 的「安裝」），再到設定 › 插件按「重新載入」。
@@ -34,7 +34,7 @@ sprint 套件搬到自己的 repo `jc33654/cubi-sprint`，不再放在 Cubi 的�
   - 點確認才消失：服務可以要求提醒播完停在原地，使用者按泡泡上的「確認」才收起來，Cubi 會告訴服務「已確認」（例如 LAN Nudge 用來回已讀）。螢幕鎖定或休眠時先收起，回來再放回。
   - 開了「減少動態效果」時不動；閃動每秒最多 2 次；螢幕鎖定或休眠時立刻收掉。
 - **面板跟背景服務對話**：`service.call`、`service.state` 與 `cubiservicestate` 事件，見 [plugins/reference.md](plugins/reference.md)。
-- **LAN Nudge 套件**（另外安裝）：同一個區域網路的 Mac 互戳，可以跟 LAN Nudge App 互通。在 `jc33654/cubi-lan-nudge`，安裝方式見 [README](../README.md) 的「插件」。
+- **LAN Nudge 套件**（另外安裝）：同一個區域網路的 Mac 互戳，可以跟 LAN Nudge App 互通。在 [jc33654/cubi-lan-nudge](https://github.com/jc33654/cubi-lan-nudge)，安裝方式見 [README](../README.md) 的「插件」。
 - `cubi --validate-plugin` 也檢查 `service` 的執行檔。
 
 ### 改善

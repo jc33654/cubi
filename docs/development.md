@@ -19,7 +19,7 @@ docs/                protocol.md（relay socket 協定）、advanced.md（命令
 | 目標 | 做什麼 |
 |---|---|
 | `make build` / `make release` | debug / release 建置到 `.build/` |
-| `make test` | 跑 CubiKit 單元測試（CLT 的 swift-testing 需要額外 rpath，Makefile 已處理）。sprint 套件的 manifest 以 `Tests/Fixtures/sprint/` 的副本測，它自己的測試在 `jc33654/cubi-sprint` |
+| `make test` | 跑 CubiKit 單元測試（CLT 的 swift-testing 需要額外 rpath，Makefile 已處理）。sprint 套件的 manifest 以 `Tests/Fixtures/sprint/` 的副本測，它自己的測試在 [jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint) |
 | `make cert` | 檢查簽章憑證 `cubi-dev`，第一次會告訴你怎麼建 |
 | `make icon` | 由程式自己畫出 app icon |
 | `make bundle` | 只打包簽章到 `build/Cubi.app`，不安裝；會 strip 掉 debug 符號，並檢查兩個執行檔裡沒有任何 `/Users/…` 本機路徑，有就失敗 |

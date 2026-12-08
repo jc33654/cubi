@@ -105,7 +105,7 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi/main/scripts/install.s
 
 `Cubi.zip` 只有 app 本身，套件都另外裝：
 
-- **sprint**（Jira 工單、估點與實際、時數、回顧圖表）：放在另一個 repo：`jc33654/cubi-sprint`（**尚未公開**，連結會在公開後補上；在那之前下面這行指令會失敗）。沒裝 Cubi 也能用瀏覽器開同一個面板，說明在那個 repo 的 README。
+- **sprint**（Jira 工單、估點與實際、時數、回顧圖表）：放在另一個 repo：[jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)。沒裝 Cubi 也能用瀏覽器開同一個面板，說明在那個 repo 的 README。
 
   ```bash
   curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/install.sh | bash
@@ -209,9 +209,9 @@ open ~/Applications/Cubi.app
 
 **背景服務（實驗中，預設關）**：套件可以帶一個常駐的背景程式（manifest 的 `service`），在設定頁那個套件的卡片打開「背景服務」才會啟動。它可以在島上顯示一行通知、在螢幕右下角叫出圓形 Cubi 提醒（敲門、觸電、震動、做鬼臉，可附一句話，也可以停在原地等使用者按「確認」），面板也能跟它對話。背景程式的權限（例如區域網路）算它自己的，不沿用 Cubi 的。規格在 [reference.md](docs/plugins/reference.md) 的「背景服務」一節。
 
-**sprint 套件**：Jira 工單、估點與實際、時數、回顧圖表。放在另一個 repo：`jc33654/cubi-sprint`（**尚未公開**），安裝見上面「安裝」一節。
+**sprint 套件**：Jira 工單、估點與實際、時數、回顧圖表。放在另一個 repo：[jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)，安裝見上面「安裝」一節。
 
-**LAN Nudge 套件**：同一個區域網路的 Mac 互戳，提醒由 Cubi 呈現，可以跟 LAN Nudge App 互通。放在另一個 repo：`jc33654/cubi-lan-nudge`（**尚未公開**，連結會在公開後補上）。需要 Cubi 0.3.0 以上；下面這行指令要等那個 repo 公開、第一個 Release 發佈後才能用，在那之前會失敗：
+**LAN Nudge 套件**：同一個區域網路的 Mac 互戳，提醒由 Cubi 呈現，可以跟 LAN Nudge App 互通。放在另一個 repo：[jc33654/cubi-lan-nudge](https://github.com/jc33654/cubi-lan-nudge)。需要 Cubi 0.3.0 以上：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-lan-nudge/main/scripts/install.sh | bash

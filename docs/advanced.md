@@ -10,7 +10,7 @@ README 講怎麼用；這裡是命令列，以及套件文件的入口，給要�
 - [plugins/reference.md](plugins/reference.md)：逐欄位規格、穩定度與相容承諾，包括 session hook、tick hook、樣式包、受限 session、agent 套件。
 - [plugins/manifest.schema.json](plugins/manifest.schema.json)、[plugins/hook-io.schema.json](plugins/hook-io.schema.json)、[plugins/bridge.d.ts](plugins/bridge.d.ts)：給編輯器與 Claude Code 讀的格式。
 - [plugins/claude-prompt.md](plugins/claude-prompt.md)：貼進 Claude Code 就能開始寫套件的提示範本。
-- sprint 套件：另外安裝，在 `jc33654/cubi-sprint`（見 [README](../README.md) 的「安裝」）。下面的 `--tool-run sprint` 例子要先裝它。
+- sprint 套件：另外安裝，在 [jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)（見 [README](../README.md) 的「安裝」）。下面的 `--tool-run sprint` 例子要先裝它。
 
 ## 命令列
 

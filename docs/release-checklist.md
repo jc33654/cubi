@@ -13,7 +13,7 @@ v0.3.0 跟 `jc33654/cubi-sprint` 的 v0.1.0、`jc33654/cubi-lan-nudge` 的第一
 
 **這版包含**：CHANGELOG v0.3.0 列的全部項目，其中背景服務提醒的後半段是 a982166（協定擴充：features、sticky、confirmed）、b53f3c1（Cubi Cat 畫法）、806c4ba（做鬼臉、點確認才消失）、0c12823（做鬼臉改畫法），耗電改善是 5d40a21，以及 sprint 搬出 Cubi 的原始碼。**不含桌面上常駐的 Cubi Cat（`companion`）**：`features` 只有 `face`、`sticky`，收到 `companion` 只寫 log。發版前確認 `Sources/CubiKit/ServiceProtocol.swift` 的 `features` 仍是這兩個。
 
-0. **先發 sprint v0.1.0**，照 `jc33654/cubi-sprint` README 的「開發」一節；Release 頁有 `sprint.zip` 與 `sprint.zip.sha256`，用它的一行安裝指令從網路裝一次，Cubi 裡「插件 → 重新載入」後面板照常。它的 manifest 跟 Cubi v0.2.0 帶的那份相同，v0.2.x 的 Cubi 應該也能用，不必跟 Cubi 綁在同一天（推論：manifest 相同；面板在 0.2.x 上沒有實測）。
+0. **先發 sprint v0.1.0**，照 `jc33654/cubi-sprint` README 的「開發」一節；Release 頁有 `sprint.zip` 與 `sprint.zip.sha256`，用它的一行安裝指令從網路裝一次，Cubi 裡「插件 → 重新載入」後面板照常。在 Release 頁編輯 notes（自動產生的），第一行加上「當 Cubi 的套件用需要 Cubi 0.3.0 以上；瀏覽器版不需要 Cubi」。sprint、LAN Nudge、Cubi 0.3.0 同一天連著發，中間不要隔天：sprint 的說明寫的是需要 Cubi 0.3.0（它的 manifest 跟 Cubi v0.2.0 帶的那份相同，但面板在 0.2.x 上沒有實測）。
 1. **再發 LAN Nudge 套件**，照套件 repo README 的「發佈」。
    - 發之前：`scripts/install.sh` 的 `REQUIREMENT` 已經填好（不是 `''`）。
    - 發完：Actions 的 release log 裡「The tag is on main and upstream's pinned tag is present」這一步通過（看得到 `origin/main`，upstream 的 tag 解得出 commit）；Release 頁有 `lan-nudge.zip` 與 `lan-nudge.zip.sha256`。

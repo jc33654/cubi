@@ -42,6 +42,10 @@ public final class ServiceProcess: @unchecked Sendable {
     /// input closes (whose cancel handler closes the fd, as Dispatch requires).
     private var writer: DispatchSourceWrite?
     private var writerSuspended = false
+    /// stop's SIGTERM and SIGKILL, on time. A queue of its own: a block on a global queue waits for a
+    /// free thread, and with every thread at its QoS busy (a CI runner with few cores) they came
+    /// seconds late.
+    private static let stopTimers = DispatchQueue(label: "cc.dotdot.cubi.service-stop")
 
     private init(pid: pid_t, pipes: [Pipe], inputFD: Int32) {
         self.pid = pid
@@ -198,9 +202,9 @@ public final class ServiceProcess: @unchecked Sendable {
     /// and after another `grace` SIGKILL.
     public func stop(grace: TimeInterval = 2) {
         lock.lock(); closeInput(); lock.unlock()
-        DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [self] in
+        Self.stopTimers.asyncAfter(deadline: .now() + grace) { [self] in
             guard signalIfRunning(SIGTERM) else { return }
-            DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [self] in
+            Self.stopTimers.asyncAfter(deadline: .now() + grace) { [self] in
                 _ = signalIfRunning(SIGKILL)
             }
         }

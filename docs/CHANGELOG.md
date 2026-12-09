@@ -1,6 +1,6 @@
 # 更新紀錄
 
-## v0.3.0（未發佈）
+## v0.3.0（2026-12-09）
 
 距上一版 v0.2.0 的變化。跟 LAN Nudge 套件（[jc33654/cubi-lan-nudge](https://github.com/jc33654/cubi-lan-nudge)）的第一個 Release、sprint 套件（[jc33654/cubi-sprint](https://github.com/jc33654/cubi-sprint)）的 v0.1.0 一起發。
 

@@ -5,14 +5,23 @@ import CubiKit
 /// it, with no plugin, no service and nothing written to the settings. Prints what Cubi would answer
 /// the service (`presented`, then `confirmed` for a sticky one) and when the card went, then exits:
 /// 0 shown and gone (or confirmed), 1 not shown, 2 a line Cubi refuses, 3 a sticky one not confirmed
-/// within `stickyTimeout` seconds. For trying the overlay on one Mac: click-through, 確認, focus.
+/// within `stickyTimeout` seconds, 4 not the `make probe` build. For trying the overlay on one Mac:
+/// click-through, 確認, focus.
 @MainActor
 enum PresentProbe {
     static let stickyTimeout = 120.0
     /// Tick for noticing the card has gone.
     static let tick = 0.05
+    /// The only bundle id it runs under: `make probe` embeds Packaging/probe-Info.plist. Any other cubi
+    /// (a plain `swift build` has no Info.plist and checks in as an ordinary app, which takes focus;
+    /// Cubi.app shares the user's settings and permissions) stops before NSApplication exists.
+    static let bundleID = "cc.dotdot.cubi.scratch-probe"
 
     static func run(_ line: String) -> Never {
+        guard Bundle.main.bundleIdentifier == bundleID else {
+            FileHandle.standardError.write(Data("cubi: --probe-present runs only from `make probe` (bundle id \(bundleID)); this cubi's is \(Bundle.main.bundleIdentifier ?? "none")\n".utf8))
+            exit(4)
+        }
         guard case .success(.present(let request)) = ServiceProtocol.event(Data(line.utf8), allowed: [.present]) else {
             FileHandle.standardError.write(Data("cubi: Cubi would refuse this present: \(line)\n".utf8))
             exit(2)

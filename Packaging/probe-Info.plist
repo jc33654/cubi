@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded in the `make probe` build only (-sectcreate __TEXT __info_plist): its own bundle id, so the
+     probe neither shares Cubi's defaults and permissions nor checks in as an ordinary app that takes focus. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>cc.dotdot.cubi.scratch-probe</string>
+	<key>CFBundleName</key>
+	<string>Cubi Probe</string>
+	<key>CFBundleExecutable</key>
+	<string>cubi</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSUIElement</key>
+	<true/>
+</dict>
+</plist>

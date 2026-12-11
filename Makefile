@@ -1,4 +1,4 @@
-.PHONY: build release test clean bundle dist icon install run cert hook-test
+.PHONY: build release test clean bundle dist icon install run cert hook-test probe
 
 APP_DEST := $(HOME)/Applications/Cubi.app
 IDENTITY ?= $(or $(CUBI_SIGN_IDENTITY),cubi-dev)
@@ -16,6 +16,13 @@ TEST_FLAGS := -Xswiftc -F$(CLT_FW) -Xlinker -F$(CLT_FW) -Xlinker -rpath -Xlinker
 
 test:
 	swift test $(TEST_FLAGS)
+
+# The build --probe-present runs from: Packaging/probe-Info.plist embedded (its own bundle id and
+# LSUIElement), so it neither shares Cubi's settings nor checks in as an ordinary app that takes
+# focus. Its own scratch path: the .build that bundle and install use never gets the section.
+probe:
+	swift build --scratch-path build/probe --product cubi -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Packaging/probe-Info.plist
+	@echo "probe build: build/probe/debug/cubi"
 
 clean:
 	rm -rf .build build

@@ -2,7 +2,7 @@
 # Install or update Cubi from GitHub Releases, no Xcode or certificate needed.
 #
 #   curl -fsSL https://raw.githubusercontent.com/jc33654/cubi/main/scripts/install.sh | bash
-#   CUBI_VERSION=v0.2.0 bash install.sh      a specific release instead of the latest
+#   CUBI_VERSION=v0.3.0 bash install.sh      a specific release instead of the latest (v0.3.0 or later)
 #   CUBI_LOCAL_ZIP=build/Cubi.zip bash install.sh   a zip from `make dist`, no download
 #
 # Everything runs inside main() so a half-downloaded script does nothing.
@@ -12,10 +12,9 @@ REPO="jc33654/cubi"
 DEST="$HOME/Applications/Cubi.app"
 # What a genuine build must satisfy: the bundle id and the SHA-1 of the cubi-dev signing
 # certificate. Regenerating the certificate (make cert) means changing this line too.
-# v0.3.0 moved to a new cubi-dev (valid until 2036-11-22) and accepts the old one (902124…,
-# signed up to v0.2.x) as well, so main and the latest release never disagree during a release
-# and an older CUBI_VERSION still installs. Drop the old hash in the next release.
-REQUIREMENT='identifier "cc.dotdot.cubi" and (certificate leaf = H"23b47f29280d4fcdb9cd84978b70a75fe73fb161" or certificate leaf = H"902124bf301876614e89d5ea26b874c6d0487189")'
+# v0.3.0 moved to a new cubi-dev (valid until 2036-11-22); the old one (902124…, which signed up
+# to v0.2.x) is no longer accepted, so a CUBI_VERSION before v0.3.0 is refused.
+REQUIREMENT='identifier "cc.dotdot.cubi" and certificate leaf = H"23b47f29280d4fcdb9cd84978b70a75fe73fb161"'
 
 main() {
   if [ "$(uname -s)" != "Darwin" ]; then

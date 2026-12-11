@@ -31,7 +31,7 @@ v0.3.0 跟 `jc33654/cubi-sprint` 的 v0.1.0、`jc33654/cubi-lan-nudge` 的 v0.1.
 3. **從網路裝一次套件**：Cubi 0.3.0 從網路裝好之後，在 GitHub 把 cubi-lan-nudge 改成公開，跑套件 README 的一行安裝指令；重開 Cubi，在設定頁 LAN Nudge 卡片打開背景服務，面板出現「先取一個名字」。
 4. **告訴作者**：把套件 repo 的網址給 LAN Nudge 作者，請他加進他的 README。
 5. **關掉給作者的 PR**：charliemail/lan-nudge#1。
-6. **下一版（v0.3.0 之後的第一個 Release）**：從 `scripts/install.sh` 的 `REQUIREMENT` 拿掉舊憑證那個 H（`902124bf…7189`），只留新的。v0.3.0 兩個都收，是為了發版那段時間 main 與 latest Release 不互擋。拿掉之後，`CUBI_VERSION=v0.2.x` 會「簽章不符」，v0.2.x 就裝不了了。
+6. **下一版（v0.3.0 之後的第一個 Release）**：已做（0.4 開發期間）。`scripts/install.sh` 的 `REQUIREMENT` 拿掉了舊憑證那個 H（`902124bf…7189`），只留新的。v0.3.0 兩個都收，是為了發版那段時間 main 與 latest Release 不互擋。拿掉之後，`CUBI_VERSION=v0.2.x` 會「簽章不符」，v0.2.x 就裝不了了。main 的 install.sh 一 push 就生效，不用等發版：最新的 Release（v0.3.0）本來就是新憑證簽的。
 
 ## 1. 版本號與工作樹
 

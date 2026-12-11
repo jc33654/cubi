@@ -33,6 +33,13 @@ let package = Package(
             path: "Tests/CubiKitTests",
             resources: [.copy("Fixtures")]
         ),
+        // The app's own code (an executable target; main.swift's top level does not run in tests).
+        // No NSApplication, no windows, no UserDefaults.standard: a scratch HOME and a defaults suite of its own.
+        .testTarget(
+            name: "CubiAppTests",
+            dependencies: ["cubi"],
+            path: "Tests/CubiAppTests"
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

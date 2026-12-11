@@ -22,7 +22,7 @@ main() {
     exit 1
   fi
 
-  local work zip app base new old
+  local work zip app base new old gone
   work="$(mktemp -d -t cubi-install)"
   zip="$work/Cubi.zip"
 
@@ -72,11 +72,17 @@ main() {
   mkdir -p "$HOME/Applications"
   # Only the installed copy, not a developer's `swift run`. A second instance quits itself when it
   # sees the first one, so wait for the old one to be gone before launching the new one.
+  # Still there after 5 s: stop before touching it, rather than replace the files under a running copy.
   pkill -f "$DEST/Contents/MacOS/cubi" 2>/dev/null || true
+  gone=""
   for _ in $(seq 1 25); do
-    pgrep -f "$DEST/Contents/MacOS/cubi" >/dev/null || break
+    if ! pgrep -f "$DEST/Contents/MacOS/cubi" >/dev/null; then gone=1; break; fi
     sleep 0.2
   done
+  if [ -z "$gone" ]; then
+    echo "舊的 Cubi 5 秒內沒有結束，沒有安裝（${DEST} 沒動）。請先結束 Cubi（選單列的 Cubi 圖示 → 結束 Cubi，或用活動監視器），再重跑一次。" >&2
+    exit 1
+  fi
   rsync -a --delete "$app/" "$DEST/"
   # Not notarized by Apple, so Gatekeeper would refuse to open it. The signature check above is
   # what we trust instead; this is the step Gatekeeper would otherwise have blocked.
@@ -86,7 +92,10 @@ main() {
     || echo "warn: 沒能建立「重開 Cubi.app」，Cubi 本身已裝好" >&2
   # $work stays in $TMPDIR (macOS purges it); on failure it is what you inspect.
 
-  open "$DEST"
+  if ! open "$DEST"; then
+    echo "Cubi $new 已裝好，但沒能自動打開。請自己打開 ${DEST}（Finder 或「重開 Cubi」）。" >&2
+    exit 1
+  fi
   cat <<EOF
 Cubi $new 已啟動。接下來：
   1. 設定頁按「安裝…」，看完 diff 按「寫入」（把 hooks 寫進 ~/.claude/settings.json）

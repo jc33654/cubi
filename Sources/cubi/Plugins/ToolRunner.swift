@@ -15,6 +15,9 @@ enum ToolRunner {
     static let hookTimeout: TimeInterval = 20
     /// More than this on stdout is cut; no caller wants it (PluginIO stops at 64 KB).
     static let outputLimit = 4 << 20
+    /// The deadline's SIGKILL, on a queue of its own: on a global queue it waits for a free thread,
+    /// and with every one at its QoS busy it comes late (ServiceProcess's stop timers did, 48dd78c).
+    private static let killers = DispatchQueue(label: "cc.dotdot.cubi.tool-deadline")
 
     /// A hook command fed the JSON the app made for it, off the main actor, within `hookTimeout`.
     /// `.failure` is one line fit for the log and the card.
@@ -73,7 +76,7 @@ enum ToolRunner {
                 if p.isRunning { box.markKilled() }
                 kill(-pgid, SIGKILL)
             }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: item)
+            killers.asyncAfter(deadline: .now() + timeout, execute: item)
             killer = item
         }
         if let input = invocation.stdin {

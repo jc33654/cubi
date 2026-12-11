@@ -18,6 +18,9 @@ enum TerminalFocus {
     static let ghosttyBundle = "com.mitchellh.ghostty"
     static let terminalBundle = "com.apple.Terminal"
     static let desktopBundle = "com.anthropic.claudefordesktop"
+    /// The osascript watchdog, on a queue of its own: on a global queue it waits for a free thread,
+    /// and with every one at its QoS busy it comes late (ServiceProcess's stop timers did, 48dd78c).
+    nonisolated private static let watchdogs = DispatchQueue(label: "cc.dotdot.cubi.focus-watchdog")
 
     /// The scriptable terminal a session runs in, from the identity its hooks reported.
     static func kind(for info: SessionInfo) -> TerminalKind? {
@@ -147,7 +150,7 @@ enum TerminalFocus {
             process.standardError = err
             do { try process.run() } catch { return ("", "osascript failed to start: \(error)") }
             // Watchdog: an unresponsive app must not hang the script forever.
-            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if process.isRunning { process.terminate() } }
+            watchdogs.asyncAfter(deadline: .now() + 5) { if process.isRunning { process.terminate() } }
             process.waitUntilExit()
             let text = { (p: Pipe) in String(data: p.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
             return (text(out), text(err))

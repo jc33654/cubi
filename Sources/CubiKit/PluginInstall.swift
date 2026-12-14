@@ -35,6 +35,10 @@ public enum PluginInstall {
         case signature(PluginCatalog.Failure)
         case unpack(PluginArchive.Failure)
         case manifest(String)
+        /// The catalog installs tool plugins only.
+        case notATool
+        /// The user said no to what the verified plugin asks for.
+        case cancelled
         case staging
         case serviceDidNotStop
         /// The swap failed; `restored` says whether the plugin as it was is back in place.
@@ -108,11 +112,18 @@ public enum PluginInstall {
         case .success(let u): unpacked = u
         }
         // The id is settled already: unpack takes only `<id>/` at the top, and the manifest's id must name its folder.
+        let tool: ToolPlugin
         do {
-            _ = try PluginManifest.load(directory: unpacked, home: paths.home)
+            guard case .tool(let t) = try PluginManifest.load(directory: unpacked, home: paths.home).plugin else {
+                return .failure(.notATool)
+            }
+            tool = t
         } catch {
             return .failure(.manifest((error as? LocalizedError)?.errorDescription ?? "\(error)"))
         }
+        guard await effects.confirm(tool) else { return .failure(.cancelled) }
+        // Again: a panel may have opened, or a command started, during the download or the confirmation.
+        if effects.isBusy(id) { return .failure(.busy) }
         let fresh = state == .notInstalled
         // Before the swap: its reload starts services by their switches, and a switch left "on" by a copy
         // thrown away outside Cubi must not start the new one. A failed swap leaves them off: safe.
@@ -188,6 +199,59 @@ public enum PluginInstall {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// One line of what a plugin asks for, and the manifest keys (`commands.*.run`) it shows.
+    public struct Declaration: Equatable, Sendable {
+        public var keys: [String]
+        public var text: String
+    }
+
+    /// Every tool-manifest key is either shown by `declarations` or listed here with why not.
+    public static let displayedKeys: Set<String> = [
+        "builtins", "panel.bridge", "commands.*.run", "commands.*.reveal", "commands.*.sessionAllowed",
+        "session.info", "session.refresh", "tick.action", "tick.every", "service.run", "service.events",
+    ]
+    public static let undisplayedKeys: [String: String] = [
+        "schema": "格式版本", "kind": "從目錄只裝 tool", "id": "標題已經顯示", "name": "標題已經顯示",
+        "panel.file": "面板自己的頁面", "panel.width": "只影響面板大小", "panel.height": "只影響面板大小",
+        "panel.style": "只影響面板外觀", "commands.*.args": "只限制參數，不增加指令能做的事",
+        "commands.*.stdin": "只決定參數從哪裡送進去", "service.restart": "只決定背景服務失敗後要不要重新啟動",
+    ]
+
+    /// What the verified manifest asks for, as the user is asked to confirm it: whole argv, each word quoted unless
+    /// plain, paths inside the plugin as `$plugin/…`.
+    public static func declarations(_ tool: ToolPlugin) -> [Declaration] {
+        func path(_ p: String) -> String { p.hasPrefix(tool.directory + "/") ? "$plugin/" + p.dropFirst(tool.directory.count + 1) : p }
+        let plain = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./$:=,+@%-")
+        func word(_ w: String) -> String {
+            !w.isEmpty && w.allSatisfy(plain.contains) ? w
+                : "\"" + w.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
+        func argv(_ run: [String]) -> String { run.map { word(path($0)) }.joined(separator: " ") }
+        var out: [Declaration] = []
+        for (name, command) in tool.commands.sorted(by: { $0.key < $1.key }) {
+            out.append(.init(keys: ["commands.*.run"], text: "指令 \(name)：\(argv(command.run))"))
+            if command.reveal { out.append(.init(keys: ["commands.*.reveal"], text: "指令 \(name) 的輸出會被當成路徑，在 Finder 裡選取")) }
+            if command.sessionAllowed {
+                out.append(.init(keys: ["commands.*.sessionAllowed"], text: "指令 \(name)：它開的受限 session 可以不經詢問直接執行"))
+            }
+        }
+        for builtin in tool.builtins.sorted() {
+            out.append(.init(keys: ["builtins"], text: builtin == "session.new" ? "可以開新的受限 session（session.new）" : "內建功能 \(builtin)"))
+        }
+        if tool.panel.bridge != ToolPlugin.defaultBridge {
+            out.append(.init(keys: ["panel.bridge"], text: "面板跟 Cubi 溝通的名稱是 \(tool.panel.bridge)（預設是 \(ToolPlugin.defaultBridge)）"))
+        }
+        if let s = tool.session {
+            out.append(.init(keys: ["session.info", "session.refresh"], text: "資訊窗：每 \(s.refresh) 秒執行指令 \(s.info)"))
+        }
+        if let t = tool.tick { out.append(.init(keys: ["tick.action", "tick.every"], text: "定時執行：每 \(t.every) 秒執行指令 \(t.action)")) }
+        if let s = tool.service {
+            out.append(.init(keys: ["service.run"], text: "背景服務：\(argv(s.run))。開著時一直在背景執行，可能在區域網路收發資料；它的權限算它自己的，不沿用 Cubi 的"))
+            out.append(.init(keys: ["service.events"], text: "背景服務可以送出的事件：\(s.events.map(\.rawValue).sorted().joined(separator: "、"))"))
+        }
+        return out
+    }
+
     /// The latest release's tag, from GitHub's API: only `tag_name` is read; nothing else in the answer is used.
     public static func latestTag(repo: String) async -> String? {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest"),
@@ -211,6 +275,8 @@ public protocol PluginInstallEffects {
     /// Reloads the plugins; whether `id` loaded.
     func reload(_ id: String) -> Bool
     func setNewSwitchesOff(_ id: String)
+    /// Shows what the verified plugin asks for (`PluginInstall.declarations`); true to go ahead.
+    func confirm(_ tool: ToolPlugin) async -> Bool
     func move(_ from: URL, to: URL) throws
     func trash(_ url: URL)
 }

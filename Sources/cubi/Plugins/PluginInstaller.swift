@@ -8,6 +8,8 @@ struct AppInstallEffects: PluginInstallEffects {
     let registry: PluginRegistry
     let services: PluginServices?
     let panels: ToolPanels?
+    /// The settings page showing what the verified plugin asks for (PluginInstall.declarations); true to go ahead.
+    let ask: (ToolPlugin) async -> Bool
     var tag: (String) async -> String? = { await PluginInstall.latestTag(repo: $0) }
     var fetch: (URL, Int) async -> Result<Data, PluginDownload.Failure> = { url, limit in
         await PluginDownload.fetch(url, limits: .init(bytes: limit, timeout: PluginDownload.Limits.standard.timeout))
@@ -25,6 +27,7 @@ struct AppInstallEffects: PluginInstallEffects {
         return registry.tools.contains { $0.id == id } || registry.plugins.contains { $0.id == id }
     }
     func setNewSwitchesOff(_ id: String) { registry.setNewSwitchesOff(id) }
+    func confirm(_ tool: ToolPlugin) async -> Bool { await ask(tool) }
     func move(_ from: URL, to: URL) throws { try FileManager.default.moveItem(at: from, to: to) }
     func trash(_ url: URL) {
         do { try trashItem(url) } catch { CubiLog.write("install folder \(url.lastPathComponent) not trashed: \(error)") }
@@ -38,6 +41,7 @@ extension PluginRegistry {
 
     /// Installs or updates `id` from the catalog (see PluginInstall for the order and what is put back).
     func install(_ id: String, services: PluginServices?, panels: ToolPanels?,
+                 confirm: @escaping (ToolPlugin) async -> Bool,
                  catalog: [PluginCatalog.Entry] = PluginCatalog.entries,
                  effects: AppInstallEffects? = nil) async -> Result<PluginInstall.Outcome, PluginInstall.Failure> {
         guard beginOperation(id) else {
@@ -52,7 +56,7 @@ extension PluginRegistry {
             services?.sync()
         }
         let result = await PluginInstall.install(id, catalog: catalog, paths: installPaths,
-                                                 effects: effects ?? AppInstallEffects(registry: self, services: services, panels: panels))
+                                                 effects: effects ?? AppInstallEffects(registry: self, services: services, panels: panels, ask: confirm))
         switch result {
         case .success(let outcome): CubiLog.write("plugin \(id) \(outcome.fresh ? "installed" : "updated to") v\(outcome.version)")
         case .failure(let failure): CubiLog.write("plugin \(id) not installed: \(failure)")
@@ -93,7 +97,9 @@ extension PluginRegistry {
 }
 
 extension PluginInstall.Failure {
-    /// For the settings page. `repo` is the catalog's, for the curl fallback.
+    /// For the settings page. `repo` is the catalog's, for the curl fallback: offered only where the file itself is
+    /// not in doubt. A signature that does not match, a zip that breaks the rules or a version below the
+    /// minimum may be a replaced or re-tagged release, which curl would install just the same.
     func text(repo: String) -> String {
         let fallback = "也可以照套件 README 的指令，用 curl … | bash 安裝：https://github.com/\(repo)"
         switch self {
@@ -111,10 +117,12 @@ extension PluginInstall.Failure {
             case .failed: "連線失敗或逾時"
             }
             return "下載失敗：\(why)。\(fallback)"
-        case .signature(.belowMinimum(let v)): return "這一版比 Cubi 接受的最低版本 v\(v) 舊，Cubi 不裝。\(fallback)"
-        case .signature: return "簽章驗證不過，Cubi 不裝。\(fallback)"
-        case .unpack(let f): return "壓縮檔的內容不符合 Cubi 的規則（\(f)），Cubi 不裝。\(fallback)"
+        case .signature(.belowMinimum(let v)): return "這一版比 Cubi 接受的最低版本 v\(v) 舊，Cubi 不裝。"
+        case .signature: return "沒有安裝：這個版本的簽章對不上 Cubi 認得的鑰匙。可能是套件換了簽名鑰匙，需要先更新 Cubi；也可能是檔案被換掉了。已經裝好的版本照常可以用。"
+        case .unpack(let f): return "壓縮檔的內容不符合 Cubi 的規則（\(f)），Cubi 不裝。"
         case .manifest(let why): return "套件的 manifest 載不進來：\(why)"
+        case .notATool: return "這個版本不是工具套件，Cubi 的目錄只裝工具套件。"
+        case .cancelled: return ""
         case .staging: return "沒辦法在 Application Support/cubi 建立暫存資料夾或寫入檔案。"
         case .serviceDidNotStop: return "背景服務沒有在時間內停下來，沒有更新，原本的版本照舊。"
         case .replace(restored: true): return "換上新版失敗，原本的版本已經放回去。"

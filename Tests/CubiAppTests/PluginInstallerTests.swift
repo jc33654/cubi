@@ -42,7 +42,7 @@ private final class Release {
     }
 
     func effects(_ s: Scratch) -> AppInstallEffects {
-        AppInstallEffects(registry: s.registry, services: s.services, panels: nil,
+        AppInstallEffects(registry: s.registry, services: s.services, panels: nil, ask: { _ in true },
                           tag: { [version] _ in "v\(version)" },
                           fetch: { [self] url, _ in
                               fetches += 1
@@ -88,7 +88,7 @@ struct PluginInstallerTests {
         s.services.sync()
         try await s.waitFor { s.runs == 1 }
 
-        let result = await s.registry.install("svc", services: s.services, panels: nil, catalog: [release.entry], effects: release.effects(s))
+        let result = await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: release.effects(s))
         #expect(result == .success(.init(version: PluginVersion("0.2.0")!, fresh: false)))
         #expect(s.installedVersion == "0.2.0")
         #expect(s.registry.isServiceOn("svc") && s.registry.isEnabled("svc"))
@@ -108,7 +108,7 @@ struct PluginInstallerTests {
         s.registry.reload()
         #expect(s.registry.isServiceOn("svc"))
 
-        let result = await s.registry.install("svc", services: s.services, panels: nil, catalog: [release.entry], effects: release.effects(s))
+        let result = await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: release.effects(s))
         #expect(result == .success(.init(version: PluginVersion("0.2.0")!, fresh: true)))
         #expect(!s.registry.isServiceOn("svc") && !s.registry.isEnabled("svc"))
         #expect(s.registry.tools.map(\.id) == ["svc"])
@@ -124,7 +124,7 @@ struct PluginInstallerTests {
         let folder = try #require(s.registry.tools.first).directory
         ToolRunner.running.begin(folder)
         defer { ToolRunner.running.end(folder) }
-        let result = await s.registry.install("svc", services: s.services, panels: nil, catalog: [release.entry], effects: release.effects(s))
+        let result = await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: release.effects(s))
         #expect(result == .failure(.busy))
         #expect(release.fetches == 0 && s.installedVersion == nil)
     }
@@ -145,7 +145,7 @@ struct PluginInstallerTests {
             while !gate.open { try? await Task.sleep(for: .milliseconds(10)) }
             return await fetch(url, limit)
         }
-        let install = Task { await s.registry.install("svc", services: s.services, panels: nil, catalog: [release.entry], effects: effects) }
+        let install = Task { await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: effects) }
         try await s.waitFor { gate.waiting }
 
         let removed = await s.registry.remove("svc", deleteData: false, services: s.services, panels: nil, effects: s.effects)
@@ -166,12 +166,12 @@ struct PluginInstallerTests {
         let release = try Release(s, version: "0.2.0")
         s.services.sync()
         try await s.waitFor { s.runs == 1 && s.services.entries["svc"] != nil }
-        let first = Task { await s.registry.install("svc", services: s.services, panels: nil, catalog: [release.entry], effects: release.effects(s)) }
+        let first = Task { await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: release.effects(s)) }
         try await s.waitFor { s.services.entries["svc"]?.stopping == true }
 
         var second = release.effects(s)
         second.tag = { _ in nil }
-        #expect(await s.registry.install("svc", services: s.services, panels: nil, catalog: [release.entry], effects: second) == .failure(.busy))
+        #expect(await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: second) == .failure(.busy))
         #expect(s.runs == 1)
         #expect(await first.value == .success(.init(version: PluginVersion("0.2.0")!, fresh: false)))
         #expect(s.installedVersion == "0.2.0")
@@ -206,11 +206,14 @@ struct PluginInstallerTests {
         #expect(s.stages.isEmpty)
     }
 
-    /// Failures a curl install could get around say so, with the catalog's repo.
-    @Test func downloadAndSignatureFailuresPointToTheCurlInstall() {
+    /// Failures a curl install could get around say so, with the catalog's repo; the others do not.
+    @Test func onlyFailuresCurlCouldGetAroundPointToIt() {
         let curl = "curl … | bash 安裝：https://github.com/test/svc"
         #expect(PluginInstall.Failure.download(.failed).text(repo: "test/svc").contains(curl))
-        #expect(PluginInstall.Failure.signature(.signatureMismatch).text(repo: "test/svc").contains(curl))
+        // Where the file itself may be a replaced or re-tagged release, curl would install it just the same: not offered.
+        for failure: PluginInstall.Failure in [.signature(.signatureMismatch), .signature(.belowMinimum(PluginVersion("0.1.0")!)), .unpack(.unreadable)] {
+            #expect(!failure.text(repo: "test/svc").contains("curl"), "\(failure)")
+        }
         #expect(PluginInstall.Failure.latestUnknown.text(repo: "test/svc").contains(curl))
         #expect(!PluginInstall.Failure.upToDate(PluginVersion("0.2.0")!).text(repo: "test/svc").contains("curl"))
     }

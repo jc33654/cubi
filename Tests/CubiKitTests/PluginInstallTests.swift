@@ -8,7 +8,7 @@ import Testing
 // the shipped catalog stays empty. Network, services and reload are a fake that records what it was asked.
 
 @MainActor
-private final class Fake: PluginInstallEffects {
+final class Fake: PluginInstallEffects {
     var tags: [String] = []
     var tagCalls = 0
     var files: [String: Data] = [:]
@@ -21,7 +21,13 @@ private final class Fake: PluginInstallEffects {
     var moves = 0
     var switchesOff: [String] = []
     var trashed: [URL] = []
-    /// In order: stop, move, reload, switchesOff.
+    /// Where `trash` moves things; nil: they are deleted.
+    var trashDir: URL?
+    var confirmAnswer = true
+    var confirmed: [ToolPlugin] = []
+    /// What `isBusy` says from the first download on (a panel opened meanwhile).
+    var busyAfterDownload = false
+    /// In order: confirm, switchesOff, stop, reload.
     var calls: [String] = []
 
     func latestTag(repo: String) async -> String? {
@@ -30,6 +36,7 @@ private final class Fake: PluginInstallEffects {
     }
     func download(_ url: URL, limit: Int) async -> Result<Data, PluginDownload.Failure> {
         downloads.append((url.absoluteString, limit))
+        if busyAfterDownload { busy = true }
         return files[url.absoluteString].map { .success($0) } ?? .failure(.status(404))
     }
     func isBusy(_ id: String) -> Bool { busy }
@@ -38,15 +45,24 @@ private final class Fake: PluginInstallEffects {
     func stopService(_ id: String) async -> Bool { calls.append("stop"); return serviceStops }
     func reload(_ id: String) -> Bool { calls.append("reload"); return reloadOK() }
     func setNewSwitchesOff(_ id: String) { calls.append("switchesOff"); switchesOff.append(id) }
+    func confirm(_ tool: ToolPlugin) async -> Bool { calls.append("confirm"); confirmed.append(tool); return confirmAnswer }
     func move(_ from: URL, to: URL) throws {
         moves += 1
         if moves == failMoveNumber { throw CocoaError(.fileWriteUnknown) }
         try FileManager.default.moveItem(at: from, to: to)
     }
-    func trash(_ url: URL) { trashed.append(url); try? FileManager.default.removeItem(at: url) }
+    func trash(_ url: URL) {
+        trashed.append(url)
+        if let trashDir {
+            try? FileManager.default.createDirectory(at: trashDir, withIntermediateDirectories: true)
+            try? FileManager.default.moveItem(at: url, to: trashDir.appendingPathComponent(UUID().uuidString))
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
 }
 
-private struct Rig {
+struct Rig {
     let root: URL
     let paths: PluginInstall.Paths
     let key = Curve25519.Signing.PrivateKey()
@@ -69,11 +85,11 @@ private struct Rig {
     /// A release: its zip (manifest id `manifestID`, a file saying the version) and its signature, served by `fake`.
     @MainActor
     func publish(_ version: String, on fake: Fake, manifestID: String = "lan-nudge", signer: Curve25519.Signing.PrivateKey? = nil,
-                 page: String = "<!doctype html>") throws {
+                 page: String = "<!doctype html>", manifest: String? = nil) throws {
         let stage = root.appendingPathComponent("build-" + UUID().uuidString + "/lan-nudge")
         try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
-        let manifest = #"{"schema": 1, "kind": "tool", "id": "\#(manifestID)", "name": "LAN Nudge", "panel": {"file": "index.html"}, "commands": {"date": {"run": ["/bin/date"]}}}"#
-        try Data(manifest.utf8).write(to: stage.appendingPathComponent("manifest.json"))
+        let defaultManifest = #"{"schema": 1, "kind": "tool", "id": "\#(manifestID)", "name": "LAN Nudge", "panel": {"file": "index.html"}, "commands": {"date": {"run": ["/bin/date"]}}}"#
+        try Data((manifest ?? defaultManifest).utf8).write(to: stage.appendingPathComponent("manifest.json"))
         try Data(page.utf8).write(to: stage.appendingPathComponent("index.html"))
         try Data(version.utf8).write(to: stage.appendingPathComponent("VERSION"))
         let zipURL = stage.deletingLastPathComponent().appendingPathComponent("lan-nudge.zip")
@@ -117,8 +133,8 @@ private struct Rig {
     #expect(fake.downloads.map(\.0) == [r.url("0.1.2"), r.url("0.1.2", sig: true)])
     #expect(fake.downloads.map(\.1) == [PluginDownload.Limits.standard.bytes, 1024])
     #expect(r.installedVersion() == "0.1.2" && fake.switchesOff == ["lan-nudge"])
-    // Off before anything is stopped, moved or reloaded: a reload starts services by their switches.
-    #expect(fake.calls.first == "switchesOff" && fake.calls.contains("reload"))
+    // Off after the user said yes, before anything is stopped, moved or reloaded: a reload starts services by their switches.
+    #expect(Array(fake.calls.prefix(3)) == ["confirm", "switchesOff", "stop"] && fake.calls.contains("reload"))
     let record = try #require(fake.records["lan-nudge"])
     #expect(record.version == "0.1.2" && record.treeSHA256 == PluginInstall.treeSHA256(r.target))
     #expect(PluginInstall.installed("lan-nudge", record: record, paths: r.paths) == .current(PluginVersion("0.1.2")!))

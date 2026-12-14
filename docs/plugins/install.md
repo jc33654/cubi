@@ -7,9 +7,9 @@
 - 整個套件資料夾複製到 `plugins/<id>/` 就能用（`panel.file` 用相對路徑、`run` 用 `$plugin/…`）。從原始碼裝範例：`scripts/install-plugin.sh docs/plugins/example-tool`（複製時排除 `tests`、`__pycache__`）。
 - 套件自己的資料別放在 `plugins/<id>/` 裡（重裝會被覆蓋），放 `~/Library/Application Support/cubi/<id>/` 之類。
 
-## 從 Cubi 安裝與更新（experimental，設定頁的按鈕還沒做）
+## 從 Cubi 安裝與更新（experimental）
 
-**現況**：Cubi 的目錄目前是空的（`Sources/CubiKit/PluginCatalog.swift:33`），所以還沒有任何套件能從 Cubi 安裝。流程已經寫在程式裡，設定頁的按鈕之後的版本才會加上。在那之前，請照各套件 README 用 curl 安裝。
+**現況**：Cubi 的目錄目前是空的（`Sources/CubiKit/PluginCatalog.swift:33`）。所以設定 › 插件的「從 Cubi 安裝」區塊只會顯示「目前沒有可以從 Cubi 安裝或更新的套件。」，也不會連網。在目錄有東西之前，請照各套件 README 用 curl 安裝。
 
 - **只裝目錄裡的套件**：
   - 目錄編在 Cubi 裡，每個套件一筆，寫明 id、GitHub repo、檔名、Ed25519 公鑰，以及最低可接受的版本（`PluginCatalog.swift:10-33`）。
@@ -23,7 +23,7 @@
   - 網址由目錄的 repo 與檔名自己組成：`https://github.com/<repo>/releases/download/v<版本>/<檔名>`，以及同名加上 `.sig` 的簽章檔（`PluginInstall.swift:84-93`）。
   - 只接受 https。主機只限 `github.com` 與 `release-assets.githubusercontent.com`，port 只能是 443。開始前、每次轉址、拿到回應後各檢查一次（`Sources/CubiKit/PluginDownload.swift:19`、`:32`、`:41`、`:56-58`、`:62-68`）。
   - zip 上限 20 MB，`.sig` 上限 1 KB，逾時 60 秒，不留快取（`PluginDownload.swift:12`、`:34-36`、`PluginInstall.swift:57`）。
-  - **取捨：寧可裝不了。** 如果 GitHub 改用別的主機提供下載，Cubi 會拒絕轉址，套件就裝不了，要等新版 Cubi 更新白名單；這段期間請改用 curl 安裝。下載失敗、驗簽失敗或查不到最新版時，訊息都會附上 curl 的備用說明與 repo 網址（`Sources/cubi/Plugins/PluginInstaller.swift:97-98`）。
+  - **取捨：寧可裝不了。** 如果 GitHub 改用別的主機提供下載，Cubi 會拒絕轉址，套件就裝不了，要等新版 Cubi 更新白名單；這段期間請改用 curl 安裝。下載失敗、查不到最新版、這一版沒有簽章檔（404）時，訊息會附上 curl 的備用說明與 repo 網址。簽章對不上、zip 內容不合規則、版本低於最低版本時不附：這幾種可能是被換掉或重新標過版號的檔案，用 curl 裝到的也會是同一份（`Sources/cubi/Plugins/PluginInstaller.swift:100-122`）。
 - **驗簽**：
   - `.sig` 是對 `cubi-plugin-v1\n<id>\n<版本>\n<zip 的 sha256>\n` 這段文字的 Ed25519 簽章，必須是 64 bytes 的 base64。
   - 要驗證的這段文字由 Cubi 自己組出來：id 取自目錄，版本取自 tag，sha256 是 Cubi 自己算的。下載來的任何聲明都不讀（`PluginCatalog.swift:46-47`、`:56-68`）。
@@ -33,11 +33,15 @@
   - 驗過的檔案寫進 `Application Support/cubi/.install-<uuid>` 暫存資料夾：資料夾用 mkdir 建立、權限 0700；`asset.zip` 用 O_EXCL 寫入。寫好後用 ditto 解開（`PluginInstall.swift:154-169`）。
   - zip 的每個條目都必須在 `<id>/` 底下、不能有連結，數量與大小有上限。解開之後再檢查一次整個資料夾（`Sources/CubiKit/PluginArchive.swift:46`）。
   - 最後 manifest 要能載入（`PluginInstall.swift:111-115`）。
+- **確認**：
+  - 只裝工具套件，agent 套件直接拒絕（`PluginInstall.swift:117-118`）。
+  - 驗簽、解開，而且 manifest 載入成功之後，才把「它要的」交給設定頁，展開在那一列，使用者按了才換上（`PluginInstall.swift:124`）。畫面怎麼呈現見下方「設定頁」。
+  - 確認之後、停服務之前，再查一次面板是否開著、指令是否在跑，因為下載與確認的這段時間可能有人打開（`PluginInstall.swift:126`）。
 - **換上**：
   - 依序是：停掉背景服務並等它結束 → 把舊的 `plugins/<id>` 移進暫存資料夾 → 把新的移進來 → 重新載入。任何一步失敗，就把新的移回暫存資料夾、舊的放回原處（`PluginInstall.swift:132-151`）。
   - 換上的過程中，背景服務不會被重新啟動。結束之後（不論成功或失敗）會依開關重新同步服務，所以原本開著服務的套件，更新完會用新版啟動（`PluginInstaller.swift:49-53`）。
 - **開關**：
-  - 第一次安裝的套件，套件開關與背景服務開關都是關的，而且在換上之前就設好（`PluginInstall.swift:116-119`、`Sources/cubi/Plugins/PluginRegistry.swift:139`）。
+  - 第一次安裝的套件，套件開關與背景服務開關都是關的，在使用者確認之後、換上之前設好；使用者取消的話，開關不動（`PluginInstall.swift:130`、`Sources/cubi/Plugins/PluginRegistry.swift:140`）。
   - 更新時保留原本的開關。
 - **不安裝的情況**：面板開著、還有指令在跑，或同一個套件正在安裝或移除（`Sources/cubi/Plugins/PluginRemover.swift:45`、`PluginInstaller.swift:43`）。同一個套件正在安裝時，移除也會被拒絕。
 - **版本紀錄**：
@@ -50,6 +54,21 @@
     - 同版本，但資料夾在 Cubi 裝好之後被改過（雜湊跟紀錄不同）：不算已是最新，會重新下載並驗簽，再裝一次同一版。改過的資料夾會被蓋掉，舊的在垃圾桶裡（`PluginInstall.swift:64`、`:82`）。資料夾的雜湊只用來分辨「已是最新」還是「要重裝」，不拿來做安全判斷。
   - 移除套件時，這筆紀錄跟兩個開關一起清掉（`PluginRegistry.swift:132`）。
 - **沒裝完的殘留**：Cubi 啟動時會檢查 `Application Support/cubi/.install-*`。如果套件資料夾不見了，就把暫存資料夾裡原本的版本放回去；其餘的整個移到垃圾桶，並寫 log（`PluginInstaller.swift:66-92`）。
+- **設定頁**（設定 › 插件 › 從 Cubi 安裝）：
+  - **什麼時候連網**：
+    - 打開插件分頁時，向 api.github.com 查各目錄套件的最新版，10 分鐘內再打開不重查；按「檢查更新」一定會查（`Sources/cubi/Plugins/PluginCatalogModel.swift:48`、`:62-63`）。
+    - 按了安裝或更新，才會從 github.com 下載。
+    - 目錄是空的時候不連網，也不顯示會連網的那句說明（`Sources/cubi/Settings/PluginCatalogSection.swift:178`）。
+    - 不在背景連網。
+  - **每一列**：顯示已安裝的版本、GitHub 上的最新版，以及能做的事：安裝、更新、用驗證過的版本取代、換回原樣，或不降版。每種狀態的文字見 `PluginCatalogSection.swift:41`。
+  - **確認內容**：
+    - 展開在那一列，列出 manifest 宣告的每個指令與背景服務的完整命令列、受限 session 可直接執行的指令、reveal、builtins 等，並寫明「Cubi 不檢查套件會不會連網」。
+    - 只差在指令自己名稱（和它的參數位置）的指令有 3 個以上時，合成一行；其他指令都逐行列出（`PluginCatalogSection.swift:116`）。
+    - 換行、tab 與看不見的格式字元，例如讓文字反向的 U+202E，都寫成跳脫字元（`PluginCatalogSection.swift:151`）。
+    - 確認按鈕沒有 Return 快捷鍵，要用點的。
+  - **離開就是不裝**：等確認時換到別的分頁或關掉設定視窗，一律當成取消，套件不會卡在忙碌中。頁面不在畫面上時，也不會去等確認（`Sources/cubi/Settings/SettingsWindow.swift:64`、`PluginCatalogModel.swift:56`、`:111-112`）。
+  - **安裝中**：那個套件卡片上的「開啟」「移除…」會變灰（`Sources/cubi/Settings/PluginsSection.swift:62`、`:67`）。
+  - **離線畫面**：`cubi --render-settings plugins out.png` 不連 GitHub（`SettingsWindow.swift:85`）。加上 `--catalog-sample`，會用範例資料畫出每一種狀態；範例只有文字，不能安裝。見 [development.md](../development.md)。
 
 ## 移除（設定 › 插件 › 移除…）
 

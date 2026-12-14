@@ -41,7 +41,22 @@ enum ToolRunner {
     /// a restricted session run a plugin action spell it: the two must be the same string.
     static let cubiBinary = Bundle.main.executablePath ?? CommandLine.arguments[0]
 
+    /// Commands still running, by the plugin folder they run in: a plugin is not removed while one is.
+    final class Running: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts: [String: Int] = [:]
+        func begin(_ directory: String) { lock.lock(); counts[directory, default: 0] += 1; lock.unlock() }
+        func end(_ directory: String) {
+            lock.lock(); defer { lock.unlock() }
+            counts[directory] = (counts[directory] ?? 1) > 1 ? counts[directory]! - 1 : nil
+        }
+        func any(in directory: String) -> Bool { lock.lock(); defer { lock.unlock() }; return counts[directory] != nil }
+    }
+    static let running = Running()
+
     static func run(_ invocation: ToolPlugin.Invocation, timeout: TimeInterval? = nil) -> Result {
+        running.begin(invocation.directory)
+        defer { running.end(invocation.directory) }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: invocation.executable)
         p.arguments = invocation.arguments

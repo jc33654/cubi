@@ -85,6 +85,7 @@ public enum PluginRemoval {
     /// Removes it in the order above. `supportDirectory` is Cubi's `Application Support/cubi`, where a
     /// plugin's own data folder `<id>` lives; that folder and Cubi's keychain secrets for the plugin go
     /// only when `deleteData`.
+    @MainActor
     public static func run(_ subject: Subject, deleteData: Bool, pluginsDirectory: URL, supportDirectory: URL,
                            effects: some PluginRemovalEffects) async -> Result<Outcome, Refusal> {
         let folder: URL
@@ -115,10 +116,14 @@ public enum PluginRemoval {
             return .success(outcome)
         }
 
-        let hasData = FileManager.default.fileExists(atPath: dataFolder.path)
+        // lstat, not fileExists: a link whose target is gone is still something left behind to list.
+        var info = stat()
+        let hasData = lstat(dataFolder.path, &info) == 0
         if deleteData {
             if hasData {
-                if isRealDirectory(dataFolder.path) {
+                // The plugins folder's rule: a real directory right under a real support directory.
+                if isRealDirectory(supportDirectory.path), let base = DirectoryGuard.realPath(supportDirectory.path),
+                   isRealDirectory(dataFolder.path), DirectoryGuard.realPath(dataFolder.path) == base + "/" + subject.id {
                     do {
                         try effects.trash(dataFolder)
                         outcome.done.append(.dataTrashed)
@@ -126,7 +131,7 @@ public enum PluginRemoval {
                         outcome.leftovers.append("資料夾 \(dataFolder.path)（沒能移到垃圾桶：\(error.localizedDescription)）")
                     }
                 } else {
-                    outcome.leftovers.append("資料夾 \(dataFolder.path)（是連結或不是資料夾，沒有動）")
+                    outcome.leftovers.append("資料夾 \(dataFolder.path)（是連結、不是資料夾，或不在 Cubi 的資料夾底下，沒有動）")
                 }
             }
             if !secrets.isEmpty {
@@ -152,8 +157,10 @@ public enum PluginRemoval {
     }
 }
 
-/// What removing a plugin does to the world, so the rules can run without doing it.
-public protocol PluginRemovalEffects: Sendable {
+/// What removing a plugin does to the world, so the rules can run without doing it. On the main actor:
+/// the app's switches and services live there.
+@MainActor
+public protocol PluginRemovalEffects {
     /// Stops the plugin's service and waits for it to end; false when it did not end in time.
     func stopService(_ id: String) async -> Bool
     /// Drops `id` from Cubi's switches (enabledPlugins, enabledServices).

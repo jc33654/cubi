@@ -24,8 +24,21 @@ final class PluginRegistry {
     var serviceStatus: [String: PluginServices.Status] = [:]
     /// Called after a reload and when a switch changes; `PluginServices` starts and stops services on it.
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Set by the app once they exist, for removing a plugin from the settings page.
+    @ObservationIgnored weak var services: PluginServices?
+    @ObservationIgnored weak var panels: ToolPanels?
+    /// Where the switches live: `.standard` in the app; a suite of their own in tests.
+    @ObservationIgnored private let defaults: UserDefaults
+    /// The folder plugins load from: `pluginsDirectory` in the app; a scratch one in tests.
+    @ObservationIgnored let directory: URL
 
-    init() { reload() }
+    init(defaults: UserDefaults = .standard, directory: URL = PluginRegistry.pluginsDirectory) {
+        self.defaults = defaults
+        self.directory = directory
+        enabled = defaults.dictionary(forKey: Self.enabledKey) as? [String: Bool] ?? [:]
+        servicesOn = defaults.dictionary(forKey: Self.servicesKey) as? [String: Bool] ?? [:]
+        reload()
+    }
 
     func reload() {
         var list: [any AgentPlugin] = [ClaudeCodePlugin()]
@@ -33,8 +46,8 @@ final class PluginRegistry {
         var errors: [String: String] = [:]
         var warnings: [String: [String]] = [:]
         let fm = FileManager.default
-        try? fm.createDirectory(at: Self.pluginsDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let dirs = (try? fm.contentsOfDirectory(at: Self.pluginsDirectory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let dirs = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         for dir in dirs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let folder = dir.lastPathComponent
             guard fm.fileExists(atPath: dir.appendingPathComponent("manifest.json").path) else { continue }
@@ -72,7 +85,7 @@ final class PluginRegistry {
     }
 
     /// The user's switches, kept here (not only in UserDefaults) so views reading `isEnabled` redraw.
-    private var enabled = UserDefaults.standard.dictionary(forKey: PluginRegistry.enabledKey) as? [String: Bool] ?? [:]
+    private var enabled: [String: Bool]
 
     func isEnabled(_ id: String) -> Bool {
         enabled[id] ?? (id == ClaudeCodePlugin.agentID || tools.contains { $0.id == id })
@@ -80,7 +93,7 @@ final class PluginRegistry {
 
     func setEnabled(_ id: String, _ on: Bool) {
         enabled[id] = on
-        UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+        defaults.set(enabled, forKey: Self.enabledKey)
         CubiLog.write("plugin \(id) \(on ? "enabled" : "disabled")")
         // Observers key off `plugins`; nudge them.
         plugins = plugins
@@ -91,14 +104,26 @@ final class PluginRegistry {
 
     static let servicesKey = "enabledServices"
     /// Off unless the user turns it on: a service runs all the time and may listen on the network.
-    private var servicesOn = UserDefaults.standard.dictionary(forKey: PluginRegistry.servicesKey) as? [String: Bool] ?? [:]
+    private var servicesOn: [String: Bool]
 
     func isServiceOn(_ id: String) -> Bool { servicesOn[id] ?? false }
 
     func setServiceOn(_ id: String, _ on: Bool) {
         servicesOn[id] = on
-        UserDefaults.standard.set(servicesOn, forKey: Self.servicesKey)
+        defaults.set(servicesOn, forKey: Self.servicesKey)
         CubiLog.write("plugin \(id) service \(on ? "on" : "off")")
+        onChange?()
+    }
+
+    /// Removing a plugin: both of its switches go, so a plugin installed again under the same id starts
+    /// with its service off (the default) instead of inheriting "on".
+    func clearSwitches(_ id: String) {
+        enabled[id] = nil
+        servicesOn[id] = nil
+        defaults.set(enabled, forKey: Self.enabledKey)
+        defaults.set(servicesOn, forKey: Self.servicesKey)
+        CubiLog.write("plugin \(id) switches cleared")
+        plugins = plugins
         onChange?()
     }
 

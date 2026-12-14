@@ -7,7 +7,8 @@ import Testing
 // trash, defaults or keychain. The ids and keychain accounts are made-up names in the shape the registry
 // and Keychain.swift use (`<plugin>.<key>`).
 
-private final class Recorder: PluginRemovalEffects, @unchecked Sendable {
+@MainActor
+private final class Recorder: PluginRemovalEffects {
     private let lock = NSLock()
     private var log: [String] = []
     let serviceEnds: Bool
@@ -81,7 +82,7 @@ private struct Scratch {
     }
 }
 
-@Test func refusalsComeBeforeAnyEffect() async throws {
+@MainActor @Test func refusalsComeBeforeAnyEffect() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     try s.plugin("lan")
     let cases: [(PluginRemoval.Subject, PluginRemoval.Refusal)] = [
@@ -100,7 +101,7 @@ private struct Scratch {
     #expect(s.exists(s.plugins.appendingPathComponent("lan")))
 }
 
-@Test func aFolderThatIsALinkIsRefusedAndWhatItPointsAtIsUntouched() async throws {
+@MainActor @Test func aFolderThatIsALinkIsRefusedAndWhatItPointsAtIsUntouched() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     let outside = s.root.appendingPathComponent("outside")
     try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
@@ -111,7 +112,7 @@ private struct Scratch {
     #expect(r.calls.isEmpty && s.exists(outside))
 }
 
-@Test func aPluginsDirectoryThatIsALinkIsRefused() async throws {
+@MainActor @Test func aPluginsDirectoryThatIsALinkIsRefused() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     try s.plugin("lan")
     let linked = s.root.appendingPathComponent("linked-plugins")
@@ -122,7 +123,7 @@ private struct Scratch {
     #expect(r.calls.isEmpty)
 }
 
-@Test func aFolderWhoseNameDiffersOnlyInCaseIsNotTheIdsFolder() async throws {
+@MainActor @Test func aFolderWhoseNameDiffersOnlyInCaseIsNotTheIdsFolder() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     try s.plugin("Lan")
     let r = Recorder(trashDir: s.trash)
@@ -132,7 +133,7 @@ private struct Scratch {
     #expect(r.calls.isEmpty)
 }
 
-@Test func aServiceThatDoesNotEndStopsEverythingElse() async throws {
+@MainActor @Test func aServiceThatDoesNotEndStopsEverythingElse() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     let folder = try s.plugin("lan-nudge")
     let r = Recorder(serviceEnds: false, accounts: ["lan-nudge.token"], trashDir: s.trash)
@@ -144,7 +145,7 @@ private struct Scratch {
     #expect(s.exists(folder))
 }
 
-@Test func keepingTheDataStopsClearsAndTrashesInThatOrderAndListsWhatIsLeft() async throws {
+@MainActor @Test func keepingTheDataStopsClearsAndTrashesInThatOrderAndListsWhatIsLeft() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     let folder = try s.plugin("lan-nudge")
     let data = try s.data("lan-nudge")
@@ -160,7 +161,7 @@ private struct Scratch {
     #expect(outcome.leftovers.contains { $0.contains("「lan-nudge-helper」") && $0.contains("區域網路") })
 }
 
-@Test func deletingTheDataTakesOnlyThisIdsSecretsIncludingOnesTheManifestNoLongerNames() async throws {
+@MainActor @Test func deletingTheDataTakesOnlyThisIdsSecretsIncludingOnesTheManifestNoLongerNames() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     try s.plugin("lan")
     let data = try s.data("lan")
@@ -173,7 +174,7 @@ private struct Scratch {
     #expect(!outcome.leftovers.contains { $0.contains("密語") || $0.contains("系統權限") })
 }
 
-@Test func aDataFolderThatIsALinkIsLeftAlone() async throws {
+@MainActor @Test func aDataFolderThatIsALinkIsLeftAlone() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     try s.plugin("sprint")
     let elsewhere = s.root.appendingPathComponent("elsewhere")
@@ -187,7 +188,36 @@ private struct Scratch {
     #expect(outcome.leftovers.contains { $0.contains("是連結") })
 }
 
-@Test func aFolderThatWillNotGoToTheTrashLeavesThePluginOffAndTheDataAlone() async throws {
+@MainActor @Test func aDataLinkWhoseTargetIsGoneIsStillListed() async throws {
+    let s = try Scratch(); defer { s.cleanUp() }
+    for deleteData in [false, true] {
+        try s.plugin("sprint")
+        let link = s.support.appendingPathComponent("sprint")
+        try? FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: s.root.appendingPathComponent("gone"))
+        let r = Recorder(trashDir: s.trash)
+        let result = await PluginRemoval.run(.init(id: "sprint"), deleteData: deleteData, pluginsDirectory: s.plugins, supportDirectory: s.support, effects: r)
+        guard case .success(let outcome) = result else { Issue.record("refused: \(result)"); return }
+        #expect(outcome.leftovers.contains { $0.contains(link.path) }, "deleteData \(deleteData)")
+        #expect(r.calls == ["clear sprint", "trash sprint"])
+    }
+}
+
+@MainActor @Test func aSupportDirectoryThatIsALinkKeepsTheDataWhereItIs() async throws {
+    let s = try Scratch(); defer { s.cleanUp() }
+    try s.plugin("sprint")
+    let data = try s.data("sprint")
+    let linked = s.root.appendingPathComponent("linked-support")
+    try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: s.support)
+    let r = Recorder(trashDir: s.trash)
+    let result = await PluginRemoval.run(.init(id: "sprint"), deleteData: true, pluginsDirectory: s.plugins, supportDirectory: linked, effects: r)
+    guard case .success(let outcome) = result else { Issue.record("refused: \(result)"); return }
+    #expect(r.calls == ["clear sprint", "trash sprint"])
+    #expect(s.exists(data))
+    #expect(outcome.leftovers.contains { $0.contains("不在 Cubi 的資料夾底下") })
+}
+
+@MainActor @Test func aFolderThatWillNotGoToTheTrashLeavesThePluginOffAndTheDataAlone() async throws {
     let s = try Scratch(); defer { s.cleanUp() }
     let folder = try s.plugin("sprint")
     let data = try s.data("sprint")

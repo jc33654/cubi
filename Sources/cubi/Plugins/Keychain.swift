@@ -34,6 +34,28 @@ enum Keychain {
         return status == errSecSuccess || status == errSecItemNotFound
     }
 
+    /// Every account under Cubi's service (`<plugin>.<key>`), for removing a plugin's secrets, including
+    /// ones its manifest no longer names. Only the account names are read, never the secrets.
+    static func accounts() -> [String] {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecReturnAttributes as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitAll]
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess,
+              let list = items as? [[String: Any]] else { return [] }
+        return list.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+
+    /// Whether the item for `account` under Cubi's service is gone (or was not there).
+    @discardableResult
+    static func remove(account: String) -> Bool {
+        let status = SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account] as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
     private static func base(plugin: String, key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,

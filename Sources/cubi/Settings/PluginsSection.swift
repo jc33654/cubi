@@ -17,7 +17,7 @@ struct PluginsSection: View {
                 Spacer()
                 Button { registry.reload() } label: { Label("重新載入", systemImage: "arrow.clockwise") }
                 Button {
-                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: PluginRegistry.pluginsDirectory.path)
+                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: registry.directory.path)
                 } label: { Label("plugins 目錄", systemImage: "folder") }
             }
             .font(.system(size: 12))
@@ -49,9 +49,14 @@ private struct ToolCard: View {
     @Bindable var registry: PluginRegistry
     let openTool: (String) -> Void
     @Environment(\.settingChanged) private var settingChanged
+    @State private var removing = false
 
     var body: some View {
         DashCard(title: tool.displayName, icon: "puzzlepiece.extension", help: "\(tool.id) · \(tool.directory)") {
+            Button("移除…") { removing = true }
+                .sheet(isPresented: $removing) {
+                    PluginRemovalSheet(id: tool.id, name: tool.displayName, registry: registry) { removing = false }
+                }
             Button("開啟") { openTool(tool.id) }.disabled(!registry.isEnabled(tool.id))
             switchToggle(Binding(get: { registry.isEnabled(tool.id) }, set: { registry.setEnabled(tool.id, $0); settingChanged() }))
         } content: {
@@ -93,10 +98,17 @@ private struct AgentCard: View {
     @State private var status: ClaudeHookInstaller.Status?
     @State private var readProblem: String?
     @State private var keychainProblem: String?
+    @State private var removing = false
     @Environment(\.settingChanged) private var settingChanged
 
     var body: some View {
         DashCard(title: plugin.displayName, icon: "cpu", help: plugin.id) {
+            if plugin.id != ClaudeCodePlugin.agentID {
+                Button("移除…") { removing = true }
+                    .sheet(isPresented: $removing) {
+                        PluginRemovalSheet(id: plugin.id, name: plugin.displayName, registry: registry) { removing = false }
+                    }
+            }
             installControls
             switchToggle(Binding(get: { registry.isEnabled(plugin.id) }, set: { registry.setEnabled(plugin.id, $0); settingChanged() }))
         } content: {

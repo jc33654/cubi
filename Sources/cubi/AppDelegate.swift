@@ -124,6 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.services = services
         services.onServiceEnded = { [overlay] in overlay.dismiss(pluginID: $0) }
         toolPanels.services = services
+        coordinator.registry.services = services
+        coordinator.registry.panels = toolPanels
         services.onState = { [toolPanels] in toolPanels.serviceStateChanged($0, $1) }
         coordinator.registry.onChange = { [weak services] in services?.sync() }
         services.sync()

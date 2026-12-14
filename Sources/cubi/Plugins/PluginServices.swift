@@ -53,18 +53,34 @@ final class PluginServices {
     /// A plugin's service ended (stopped, crashed or quit): what it put up waiting for 確認 goes.
     var onServiceEnded: (String) -> Void = { _ in }
 
+    /// How long to wait before a restart the policy asked for: the policy's own in the app; short in tests.
+    private let restartDelay: (Duration) -> Duration
+    /// Plugins being removed: never wanted, whatever their switches say, so nothing launches them again
+    /// (neither a restart nor a sync's relaunch after their stop) until the removal is over.
+    private var removing: Set<String> = []
+    /// stop's two grace periods (stdin closed, SIGTERM after 2 s, SIGKILL 2 s later) and a second to reap.
+    static let stopLimit: Duration = .seconds(5)
+
+    /// What a service starts with (plus CUBI_BIN): Cubi's own environment in the app; a scratch HOME in tests.
+    private let environment: [String: String]
+
     init(registry: PluginRegistry, notice: @escaping ([String], String?) -> Void,
-         present: @escaping (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?) {
+         present: @escaping (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?,
+         restartDelay: @escaping (Duration) -> Duration = { $0 },
+         environment: [String: String] = ProcessInfo.processInfo.environment) {
         self.registry = registry
         self.notice = notice
         self.present = present
+        self.restartDelay = restartDelay
+        self.environment = environment
     }
 
     /// The services that should run, run; the others stop. Called on start, after a reload and when a switch changes.
     /// `only`: that plugin's alone, switch or not (an offline panel picture asked for it by name).
     func sync(only: String? = nil) {
         let wanted = registry.tools.filter { tool in
-            tool.service != nil && registry.isEnabled(tool.id) && (only.map { $0 == tool.id } ?? registry.isServiceOn(tool.id))
+            tool.service != nil && !removing.contains(tool.id) && registry.isEnabled(tool.id)
+                && (only.map { $0 == tool.id } ?? registry.isServiceOn(tool.id))
         }
         for (id, entry) in entries where !wanted.contains(entry.tool) {
             stop(id, entry)
@@ -79,6 +95,23 @@ final class PluginServices {
         for tool in registry.tools where tool.service != nil && !wanted.contains(tool) && entries[tool.id] == nil {
             report(tool.id, Status(text: "關閉", tone: .neutral))
         }
+    }
+
+    /// Removing `id`: from now on it is never launched again (see `removing`), and its service, running or
+    /// waiting to restart, stops. True once it has ended (or there was none) within `limit`.
+    func stopAndWait(_ id: String, within limit: Duration = PluginServices.stopLimit) async -> Bool {
+        removing.insert(id)
+        if let entry = entries[id] { stop(id, entry) }
+        let deadline = ContinuousClock.now + limit
+        while entries[id] != nil, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return entries[id] == nil
+    }
+
+    /// The removal of `id` is over (done or given up): its switches decide again.
+    func finishRemoving(_ id: String) {
+        removing.remove(id)
     }
 
     /// Cubi is quitting: every service ends now, whatever it does.
@@ -100,7 +133,7 @@ final class PluginServices {
         if let policy { entry.policy = policy }
         entries[tool.id] = entry
         let id = tool.id, token = entry.token
-        let environment = ProcessInfo.processInfo.environment.merging(["CUBI_BIN": ToolRunner.cubiBinary]) { _, ours in ours }
+        let environment = environment.merging(["CUBI_BIN": ToolRunner.cubiBinary]) { _, ours in ours }
         do {
             entry.process = try ServiceProcess.start(
                 invocation, environment: environment,
@@ -244,7 +277,7 @@ final class PluginServices {
         case .restart(let after):
             report(id, Status(text: "結束了（\(how)），\(after.components.seconds) 秒後重新啟動\(said)", tone: .warning))
             entry.restart = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: after)
+                try? await Task.sleep(for: self?.restartDelay(after) ?? after)
                 guard !Task.isCancelled, let self, self.entries[id] === entry, !entry.stopping else { return }
                 self.entries[id] = nil
                 self.launch(entry.tool, policy: entry.policy)

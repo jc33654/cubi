@@ -296,6 +296,30 @@ stdout（`hook-io.schema.json#/$defs/tickOutput`）：
 - 整個套件資料夾複製到 `plugins/<id>/` 就能用（`panel.file` 用相對路徑、`run` 用 `$plugin/…`）。從原始碼裝範例：`scripts/install-plugin.sh docs/plugins/example-tool`（複製時排除 `tests`、`__pycache__`）。
 - 套件自己的資料別放在 `plugins/<id>/` 裡（重裝會被覆蓋），放 `~/Library/Application Support/cubi/<id>/` 之類。
 
+## 移除（設定 › 插件 › 移除…）
+
+除了內建的 Claude Code，每張卡片都有「移除…」（`PluginRemoval.swift`、`PluginRemover.swift`）：
+
+- **會動的路徑只有兩個**：`plugins/<id>`，以及勾選「同時刪除資料」時的 `Application Support/cubi/<id>`。
+  - 兩個都必須是真的資料夾（不能是連結），而且剛好在各自的上層資料夾底下一層。
+  - id 必須是小寫英數與 `-`，1–64 字。
+  - manifest 裡的任何字串都不會被拿來當路徑。
+  - 不符合就不動，並說明原因。
+- **不移除的情況**：
+  - 面板開著，或它還有指令在跑；
+  - agent 套件的 hooks 還裝在 agent 的設定裡，要先在卡片上按「移除」拿掉 hooks。
+- **順序**：
+  1. 停掉背景服務，等它真的結束；最多約 5 秒，沒結束就整個不動。移除途中它不會被重新啟動。
+  2. 清掉它在 Cubi 的兩個開關。之後重新安裝同一個 id，背景服務預設是關的，不會沿用之前的「開」。
+  3. 套件資料夾移到垃圾桶。
+  - 中途失敗時，留下的是「已停用」的狀態。
+- **預設保留資料**：勾了「同時刪除這個套件的資料」才會：
+  - 把 `Application Support/cubi/<id>` 移到垃圾桶；
+  - 刪掉 Cubi 鑰匙圈裡帳號是 `<id>.` 開頭的密語，包括 manifest 已經不宣告的。
+- **做完列出還留在這台 Mac 上的**：保留的資料、系統權限，以及套件自己存的東西。
+  - 系統權限 Cubi 關不掉，畫面會寫明到「系統設定 → 隱私權與安全性 → 區域網路」「輔助使用」找服務執行檔的名稱。
+  - 套件自己存的東西（它自己的 defaults、鑰匙圈項目、裝在別處的 app），Cubi 不知道內容。**套件的 README 要寫清楚怎麼清。**
+
 ## 命令列
 
 `cubi` 只看第一個參數決定做什麼（`CubiCommand.swift:15-17`），完整清單在 [advanced.md](../advanced.md) 的「命令列」。

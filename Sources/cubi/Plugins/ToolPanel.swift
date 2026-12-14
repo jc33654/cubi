@@ -17,6 +17,9 @@ final class ToolPanels {
         panels[id]?.dispatchServiceState(state)
     }
 
+    /// Its panel's window is open (a plugin is not removed while it is).
+    func isOpen(_ id: String) -> Bool { panels[id]?.isOpen ?? false }
+
     /// `session`: opened from a session's detail card; the page gets it as `window.cubiSession`.
     func show(_ id: String, session: PluginIO.SessionInput? = nil) {
         guard let tool = registry.tools.first(where: { $0.id == id }), registry.isEnabled(id) else {
@@ -126,6 +129,8 @@ final class ToolPanel: NSObject, NSWindowDelegate, WKNavigationDelegate {
         window = nil
         web = nil
     }
+
+    var isOpen: Bool { window != nil }
 
     /// Any navigation away from the loaded HTML (a link, `location.href`, a form, a meta refresh)
     /// is refused: the bridge belongs to this web view, and a remote page must never get to use

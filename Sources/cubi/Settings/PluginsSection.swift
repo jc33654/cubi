@@ -8,6 +8,7 @@ struct PluginsSection: View {
     @Bindable var registry: PluginRegistry
     @Bindable var hooks: HookSetupModel
     let openTool: (String) -> Void
+    @Environment(\.pluginCatalog) private var catalog
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -22,6 +23,10 @@ struct PluginsSection: View {
             }
             .font(.system(size: 12))
             HookFeedback(hooks: hooks).font(.system(size: 12))
+            if let catalog {
+                groupTitle("從 Cubi 安裝")
+                PluginCatalogSection(source: catalog)
+            }
             groupTitle("工具")
             if registry.tools.isEmpty { Text("沒有工具插件。").font(.system(size: 12)).foregroundStyle(.secondary) }
             ForEach(registry.tools, id: \.id) { ToolCard(tool: $0, registry: registry, openTool: openTool) }
@@ -54,10 +59,12 @@ private struct ToolCard: View {
     var body: some View {
         DashCard(title: tool.displayName, icon: "puzzlepiece.extension", help: "\(tool.id) · \(tool.directory)") {
             Button("移除…") { removing = true }
+                .disabled(registry.operating.contains(tool.id))
                 .sheet(isPresented: $removing) {
                     PluginRemovalSheet(id: tool.id, name: tool.displayName, registry: registry) { removing = false }
                 }
-            Button("開啟") { openTool(tool.id) }.disabled(!registry.isEnabled(tool.id))
+            // Not while it is being installed: the folder it runs from is about to move.
+            Button("開啟") { openTool(tool.id) }.disabled(!registry.isEnabled(tool.id) || registry.operating.contains(tool.id))
             switchToggle(Binding(get: { registry.isEnabled(tool.id) }, set: { registry.setEnabled(tool.id, $0); settingChanged() }))
         } content: {
             HStack(spacing: 6) {

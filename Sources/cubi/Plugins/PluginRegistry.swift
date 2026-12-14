@@ -29,7 +29,8 @@ final class PluginRegistry {
     @ObservationIgnored weak var panels: ToolPanels?
     /// Plugins an install or a removal is working on: one at a time per plugin, a second one is refused as busy
     /// (it would put back a folder just removed, or let a service out of `removing` the first one is stopping).
-    @ObservationIgnored private var operating: Set<String> = []
+    /// Observed: the settings page greys out a card's 開啟 and 移除… while it is being installed.
+    private(set) var operating: Set<String> = []
     /// Takes `id` for an install or a removal; false when one is already on it.
     func beginOperation(_ id: String) -> Bool { operating.insert(id).inserted }
     func endOperation(_ id: String) { operating.remove(id) }

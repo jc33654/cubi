@@ -129,7 +129,8 @@ if let i = at("--render-widget"), i + 3 < arguments.count {
 }
 
 // Offline picture of one settings section, this machine's settings, window off screen:
-//   --render-settings <claude|display|sleep|focus|calendar|plugins|scope> <out.png> [--dark]   (focus: made-up days, nothing saved)
+//   --render-settings <claude|display|sleep|focus|calendar|plugins|scope> <out.png> [--dark] [--catalog-sample]
+//   (focus: made-up days, nothing saved; plugins never asks GitHub, --catalog-sample draws every 從 Cubi 安裝 state)
 if let i = at("--render-settings"), i + 2 < arguments.count {
     guard let page = SettingsView.Page(rawValue: arguments[i + 1]) else {
         FileHandle.standardError.write(Data("cubi: pages are \(SettingsView.Page.allCases.map(\.rawValue).joined(separator: "|"))\n".utf8))
@@ -137,7 +138,8 @@ if let i = at("--render-settings"), i + 2 < arguments.count {
     }
     let ok = MainActor.assumeIsolated {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        return SettingsWindow.render(page: page, dark: arguments.contains("--dark"), to: URL(fileURLWithPath: arguments[i + 2]))
+        return SettingsWindow.render(page: page, dark: arguments.contains("--dark"),
+                                     catalogSample: arguments.contains("--catalog-sample"), to: URL(fileURLWithPath: arguments[i + 2]))
     }
     exit(ok ? 0 : 1)
 }

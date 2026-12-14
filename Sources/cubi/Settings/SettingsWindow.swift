@@ -14,6 +14,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let registry: PluginRegistry
     private let calendar: SystemCalendar
     private let openTool: (String) -> Void
+    /// The 從 Cubi 安裝 block's: kept for the app's life, so its ten-minute cache outlives the window.
+    private lazy var catalog = PluginCatalogModel(registry: registry)
 
     init(island: IslandState, notifier: Notifier, ignored: IgnoredDirectories, timing: SleepTiming, focus: FocusRecorder,
          registry: PluginRegistry, calendar: SystemCalendar, openTool: @escaping (String) -> Void) {
@@ -38,6 +40,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                                 notifications: Binding(get: { notifier.enabled }, set: { notifier.enabled = $0 }),
                                 notificationsDenied: { await notifier.isDenied() }, ignored: ignored, timing: timing,
                                 focus: focus, calendar: calendar, openTool: openTool)
+            .environment(\.pluginCatalog, .model(catalog))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                          backing: .buffered, defer: false)
@@ -57,6 +60,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        // A confirmation still showing is a "no": the install must not hold the plugin waiting on a closed window.
+        catalog.disappeared()
         window = nil
     }
 
@@ -64,16 +69,21 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     /// `--render-settings`: one page as the window shows it, this machine's real settings,
     /// drawn off screen. Nothing is pressed; no Notifier (it would take over the notification centre).
-    static func render(page: SettingsView.Page, dark: Bool, to url: URL) -> Bool {
+    /// The 從 Cubi 安裝 block never asks GitHub here: an offline model, or `catalogSample`'s made-up rows
+    /// in a window tall enough for all of them.
+    static func render(page: SettingsView.Page, dark: Bool, catalogSample: Bool = false, to url: URL) -> Bool {
         let geometry = NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
                                      hasNotch: true, notchWidth: 190, notchHeight: 32)
         let island = IslandState(geometry: geometry)
         island.persists = false
-        let view = SettingsView(hooks: HookSetupModel(), island: island, registry: PluginRegistry(),
+        let registry = PluginRegistry()
+        let view = SettingsView(hooks: HookSetupModel(), island: island, registry: registry,
                                 notifications: .constant(UserDefaults.standard.bool(forKey: Notifier.enabledKey)),
                                 notificationsDenied: { false },
                                 ignored: IgnoredDirectories(), timing: SleepTiming(), focus: FocusRecorder.preview(.sample()), calendar: SystemCalendar(),
                                 openTool: { _ in }, page: page)
+            .environment(\.pluginCatalog, catalogSample ? .sample : .model(PluginCatalogModel(registry: registry, offline: true)))
+        let size = catalogSample ? NSSize(width: Self.size.width, height: 2600) : Self.size
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: view)

@@ -126,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toolPanels.services = services
         coordinator.registry.services = services
         coordinator.registry.panels = toolPanels
+        coordinator.registry.recoverInterruptedInstalls()
         services.onState = { [toolPanels] in toolPanels.serviceStateChanged($0, $1) }
         coordinator.registry.onChange = { [weak services] in services?.sync() }
         services.sync()

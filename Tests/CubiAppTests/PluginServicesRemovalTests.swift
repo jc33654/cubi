@@ -9,19 +9,20 @@ import Testing
 // tests' own: nothing here reads or writes UserDefaults.standard, the real plugins folder or Cubi.
 
 @MainActor
-private final class Scratch {
+final class Scratch {
     let root: URL
     let plugins: URL
     /// Fixed, not one per test: a suite's plist stays in the real ~/Library/Preferences after
     /// removePersistentDomain (UserDefaults does not follow HOME), so one name leaves at most one empty file.
-    /// The suite runs serialized, so one name is never shared by two tests at once.
-    let suiteName = "cc.dotdot.cubi.tests.app"
+    /// Each suite runs serialized and passes a name of its own, so one name is never shared by two tests at once.
+    let suiteName: String
     let defaults: UserDefaults
     let registry: PluginRegistry
     let services: PluginServices
 
     /// One tool plugin `svc` whose service runs `script` in its folder.
-    init(script: String) throws {
+    init(script: String, suite: String = "cc.dotdot.cubi.tests.app") throws {
+        suiteName = suite
         let fm = FileManager.default
         root = fm.temporaryDirectory.appendingPathComponent("app-tests-" + UUID().uuidString)
         plugins = root.appendingPathComponent("plugins")
@@ -115,8 +116,8 @@ struct PluginServicesRemovalTests {
         #expect(s.services.entries["svc"] == nil)
     }
 
-    /// The whole removal through the registry: the running service stops, both switches leave the
-    /// defaults (a reinstall starts with its service off), the folder goes, nothing starts it again.
+    /// The whole removal through the registry: the running service stops, both switches and the install
+    /// record leave the defaults (a reinstall starts with its service off), the folder goes, nothing starts it again.
     @Test func removingStopsTheServiceClearsBothSwitchesAndTakesTheFolder() async throws {
         let s = try Scratch(script: "while read l; do :; done\nexit 0")
         defer { s.cleanUp() }
@@ -124,12 +125,15 @@ struct PluginServicesRemovalTests {
         s.services.sync()
         try await s.waitFor { s.runs == 1 }
         #expect((s.defaults.dictionary(forKey: PluginRegistry.servicesKey) as? [String: Bool])?["svc"] == true)
+        s.registry.setInstallRecord("svc", .init(version: "0.1.0", zipSHA256: "z", treeSHA256: "t"))
 
         let result = await s.registry.remove("svc", deleteData: false, services: s.services, panels: nil, effects: s.effects)
         guard case .success(let outcome) = result else { Issue.record("refused: \(result)"); return }
         #expect(outcome.done == [.serviceStopped, .settingsCleared, .folderTrashed] && outcome.failed == nil)
         #expect((s.defaults.dictionary(forKey: PluginRegistry.servicesKey) as? [String: Bool])?["svc"] == nil)
         #expect((s.defaults.dictionary(forKey: PluginRegistry.enabledKey) as? [String: Bool])?["svc"] == nil)
+        #expect(s.registry.installRecord("svc") == nil)
+        #expect((s.defaults.dictionary(forKey: PluginRegistry.installedKey) as? [String: [String: String]])?["svc"] == nil)
         #expect(s.registry.tools.isEmpty && !s.registry.isServiceOn("svc"))
         #expect(!FileManager.default.fileExists(atPath: s.plugins.appendingPathComponent("svc").path))
         s.services.sync()

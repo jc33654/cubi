@@ -27,6 +27,12 @@ final class PluginRegistry {
     /// Set by the app once they exist, for removing a plugin from the settings page.
     @ObservationIgnored weak var services: PluginServices?
     @ObservationIgnored weak var panels: ToolPanels?
+    /// Plugins an install or a removal is working on: one at a time per plugin, a second one is refused as busy
+    /// (it would put back a folder just removed, or let a service out of `removing` the first one is stopping).
+    @ObservationIgnored private var operating: Set<String> = []
+    /// Takes `id` for an install or a removal; false when one is already on it.
+    func beginOperation(_ id: String) -> Bool { operating.insert(id).inserted }
+    func endOperation(_ id: String) { operating.remove(id) }
     /// Where the switches live: `.standard` in the app; a suite of their own in tests.
     @ObservationIgnored private let defaults: UserDefaults
     /// The folder plugins load from: `pluginsDirectory` in the app; a scratch one in tests.
@@ -116,15 +122,45 @@ final class PluginRegistry {
     }
 
     /// Removing a plugin: both of its switches go, so a plugin installed again under the same id starts
-    /// with its service off (the default) instead of inheriting "on".
+    /// with its service off (the default) instead of inheriting "on"; and so does Cubi's record of what it
+    /// installed, which describes the folder that just went to the trash.
     func clearSwitches(_ id: String) {
         enabled[id] = nil
         servicesOn[id] = nil
         defaults.set(enabled, forKey: Self.enabledKey)
         defaults.set(servicesOn, forKey: Self.servicesKey)
-        CubiLog.write("plugin \(id) switches cleared")
+        setInstallRecord(id, nil)
+        CubiLog.write("plugin \(id) switches and install record cleared")
         plugins = plugins
         onChange?()
+    }
+
+    /// A plugin installed from the catalog for the first time: off, both switches, until the user turns it on.
+    func setNewSwitchesOff(_ id: String) {
+        enabled[id] = false
+        servicesOn[id] = false
+        defaults.set(enabled, forKey: Self.enabledKey)
+        defaults.set(servicesOn, forKey: Self.servicesKey)
+        CubiLog.write("plugin \(id) installed with its switches off")
+        plugins = plugins
+        onChange?()
+    }
+
+    // MARK: What Cubi installed
+
+    static let installedKey = "installedPlugins"
+
+    /// What Cubi installed as `id` from its catalog (PluginInstall.Record); nil when it did not, or forgot.
+    func installRecord(_ id: String) -> PluginInstall.Record? {
+        guard let fields = (defaults.dictionary(forKey: Self.installedKey) as? [String: [String: String]])?[id],
+              let version = fields["version"], let zip = fields["zipSHA256"], let tree = fields["treeSHA256"] else { return nil }
+        return PluginInstall.Record(version: version, zipSHA256: zip, treeSHA256: tree)
+    }
+
+    func setInstallRecord(_ id: String, _ record: PluginInstall.Record?) {
+        var all = defaults.dictionary(forKey: Self.installedKey) as? [String: [String: String]] ?? [:]
+        all[id] = record.map { ["version": $0.version, "zipSHA256": $0.zipSHA256, "treeSHA256": $0.treeSHA256] }
+        defaults.set(all, forKey: Self.installedKey)
     }
 
     // MARK: Secrets

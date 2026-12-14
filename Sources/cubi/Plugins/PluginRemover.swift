@@ -29,20 +29,35 @@ extension PluginRegistry {
             // Unreadable settings count as installed: removing must not leave hooks pointing at nothing.
             do { hooks = try HookSetup.uninstallPreview(plugin: agent) != nil } catch { hooks = true }
         }
-        let folder = tool?.directory ?? directory.appendingPathComponent(id).path
         return PluginRemoval.Subject(
             id: id,
             isBuiltIn: id == ClaudeCodePlugin.agentID,
             hasService: tool?.service != nil,
             serviceExecutable: tool?.serviceInvocation.map { URL(fileURLWithPath: $0.executable).lastPathComponent },
             hooksInstalled: hooks,
-            busy: (panels?.isOpen(id) ?? false) || ToolRunner.running.any(in: folder))
+            busy: isBusy(id, panels: panels))
+    }
+
+    /// For the settings page, when removing or installing is refused as busy. Panel commands have no time limit.
+    nonisolated static let busyText = "它的面板開著、還有指令在跑，或正在安裝或移除：先關掉面板，等它們結束再試。"
+
+    /// A panel of it open or a command of it running: neither removed nor replaced.
+    func isBusy(_ id: String, panels: ToolPanels?) -> Bool {
+        let folder = tools.first { $0.id == id }?.directory ?? directory.appendingPathComponent(id).path
+        return (panels?.isOpen(id) ?? false) || ToolRunner.running.any(in: folder)
     }
 
     /// Removes `id` (see PluginRemoval for the order and what is kept), then reloads.
     func remove(_ id: String, deleteData: Bool, services: PluginServices?, panels: ToolPanels?,
                 effects: AppRemovalEffects? = nil) async -> Result<PluginRemoval.Outcome, PluginRemoval.Refusal> {
-        defer { services?.finishRemoving(id) }
+        guard beginOperation(id) else {
+            CubiLog.write("plugin \(id) not removed: an install or removal of it is under way")
+            return .failure(.busy)
+        }
+        defer {
+            endOperation(id)
+            services?.finishRemoving(id)
+        }
         let result = await PluginRemoval.run(removalSubject(id, panels: panels), deleteData: deleteData,
                                              pluginsDirectory: directory, supportDirectory: directory.deletingLastPathComponent(),
                                              effects: effects ?? AppRemovalEffects(registry: self, services: services))
@@ -63,7 +78,7 @@ extension PluginRemoval.Refusal {
         case .builtIn: "內建的套件不能移除。"
         case .badID: "這個套件的 id 不是 Cubi 能安全處理的名稱，請到 plugins 資料夾自己移除。"
         case .hooksInstalled: "它的 hooks 還裝在 agent 的設定裡：先在這張卡片按「移除」拿掉 hooks，再移除套件。"
-        case .busy: "它的面板開著，或還有指令在跑：先關掉面板，等一下再試（指令最多 20 秒會結束）。"
+        case .busy: PluginRegistry.busyText
         case .unsafePluginsDirectory: "plugins 資料夾是連結或不存在，Cubi 不動它。"
         case .unsafeFolder: "套件資料夾是連結、不存在，或不在 plugins 資料夾底下，Cubi 不動它。"
         }

@@ -66,7 +66,9 @@ extension CatalogRowDisplay {
         case .checking: row.status = "正在查最新版本…"
         case .failed:
             row.status = "查不到最新版本"
-            row.failure = row.failure ?? PluginInstall.Failure.latestUnknown.text(repo: repo)
+            // The red line goes on from the status, not over it again.
+            let why = PluginInstall.Failure.latestUnknown.text(repo: repo)
+            row.failure = row.failure ?? (why.hasPrefix(row.status + "：") ? String(why.dropFirst(row.status.count + 1)) : why)
             row.button = "再查一次"
         case .found(let v):
             (row.status, row.button) = idleStatus(installed ?? .notInstalled, v)

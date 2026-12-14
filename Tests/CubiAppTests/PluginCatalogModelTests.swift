@@ -168,6 +168,9 @@ struct PluginCatalogModelTests {
         let changed = try #require(sample.first { $0.name == "範例：資料夾改過、同版" })
         #expect(changed.status == "已安裝 v0.2.0，但檔案在安裝後被改過")
         #expect(sample.count == 18 && sample.allSatisfy { !$0.status.isEmpty })
+        // No row says the same thing twice: a red line never opens with the status above it.
+        for row in sample { #expect(!(row.failure ?? "").hasPrefix(row.status), "\(row.name)") }
+        #expect(row(nil, .failed).failure?.hasPrefix("可能連不到 GitHub") == true)
     }
 
     /// Commands that differ only by their own name (sprint's shape) share a line; anything else, three `sh -c`

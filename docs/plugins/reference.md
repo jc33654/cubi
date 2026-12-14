@@ -291,46 +291,6 @@ stdout（`hook-io.schema.json#/$defs/tickOutput`）：
 - 解除安裝只刪 `command` 含自己 tag 的 group，其他套件與使用者自己的 hooks 不動（`ClaudeHookInstaller.swift:51-57`）。
 - blocking 事件（`permissionRequest`、`question`）decode 出來後，套件沒有對應能力時，app 不開卡片、不出聲，直接關連線讓 agent 用自己的提示；機器人當成 `toolStart` 顯示 working（`Sources/cubi/SessionCoordinator.swift:196-199`）。manifest 套件一律如此（`ManifestPlugin.swift:141`）。
 
-## 檔案佈局與安裝
+## 安裝、更新、移除與試跑
 
-- 整個套件資料夾複製到 `plugins/<id>/` 就能用（`panel.file` 用相對路徑、`run` 用 `$plugin/…`）。從原始碼裝範例：`scripts/install-plugin.sh docs/plugins/example-tool`（複製時排除 `tests`、`__pycache__`）。
-- 套件自己的資料別放在 `plugins/<id>/` 裡（重裝會被覆蓋），放 `~/Library/Application Support/cubi/<id>/` 之類。
-
-## 移除（設定 › 插件 › 移除…）
-
-除了內建的 Claude Code，每張卡片都有「移除…」（`PluginRemoval.swift`、`PluginRemover.swift`）：
-
-- **會動的路徑只有兩個**：`plugins/<id>`，以及勾選「同時刪除資料」時的 `Application Support/cubi/<id>`。
-  - 兩個都必須是真的資料夾（不能是連結），而且剛好在各自的上層資料夾底下一層。
-  - id 必須是小寫英數與 `-`，1–64 字。
-  - manifest 裡的任何字串都不會被拿來當路徑。
-  - 不符合就不動，並說明原因。
-- **不移除的情況**：
-  - 面板開著，或它還有指令在跑；
-  - agent 套件的 hooks 還裝在 agent 的設定裡，要先在卡片上按「移除」拿掉 hooks。
-- **順序**：
-  1. 停掉背景服務，等它真的結束；最多約 5 秒，沒結束就整個不動。移除途中它不會被重新啟動。
-  2. 清掉它在 Cubi 的兩個開關。之後重新安裝同一個 id，背景服務預設是關的，不會沿用之前的「開」。
-  3. 套件資料夾移到垃圾桶。
-  - 中途失敗時，留下的是「已停用」的狀態。
-- **預設保留資料**：勾了「同時刪除這個套件的資料」才會：
-  - 把 `Application Support/cubi/<id>` 移到垃圾桶；
-  - 刪掉 Cubi 鑰匙圈裡帳號是 `<id>.` 開頭的密語，包括 manifest 已經不宣告的。
-- **做完列出還留在這台 Mac 上的**：保留的資料、系統權限，以及套件自己存的東西。
-  - 系統權限 Cubi 關不掉，畫面會寫明到「系統設定 → 隱私權與安全性 → 區域網路」「輔助使用」找服務執行檔的名稱。
-  - 套件自己存的東西（它自己的 defaults、鑰匙圈項目、裝在別處的 app），Cubi 不知道內容。**套件的 README 要寫清楚怎麼清。**
-
-## 命令列
-
-`cubi` 只看第一個參數決定做什麼（`CubiCommand.swift:15-17`），完整清單在 [advanced.md](../advanced.md) 的「命令列」。
-
-除了 `--validate-plugin`（直接給資料夾），下面的指令都只到 `$HOME/Library/Application Support/cubi/plugins/<id>/` 找套件（`PluginRegistry.swift:13-14`、`:42`），而且會真的執行套件的指令。要在不動真資料的情況下試，就把 HOME 換成暫時的資料夾、把套件複製進去，指令範例在 [guide.md](guide.md#7-打開面板)。換了 HOME，腳本用 `~` 組的路徑會跟著換，寫死的絕對路徑與環境變數指到的地方不會。
-
-跟套件有關的指令：
-
-| 指令 | 說明 | 穩定度 | 出處 |
-|---|---|---|---|
-| `cubi --validate-plugin <資料夾>` | 見「載入規則」 | stable | `main.swift:25-38` |
-| `cubi --render-panel <id> <out.png> [--dark] [--height N] [--eval JS] [--with-service]` | 在螢幕外開真的面板（真的 web view 與 bridge）截圖，設定頁關掉的套件不畫。沒有 `--eval` 時約 4 秒後截圖；有的話 JS 在約 4 秒時執行，結果印成 `eval → …`，再 2 秒截圖。結果是 Promise 時印 `eval → nil error: … unsupported type`，無害，非同步的部分照樣跑完、截圖看得到（實測）。環境多一個 `CUBI_RENDER=1`。背景服務預設不啟動（面板的 `service.*` 回「背景服務沒有在跑」）；加 `--with-service` 才啟動這個套件的背景服務，不看設定頁的開關。它是真的執行：它自己的 defaults、鑰匙圈、網路等副作用 Cubi 管不到，只靠環境裡同樣的 `CUBI_RENDER=1` 告訴它這是乾跑。它的 `notice`、`present` 只印出來，`present` 一律回 `unavailable`；截完圖（成功或失敗）就停掉它的整個行程群組。cubi 被強制結束時，服務的 stdin 會讀到 EOF，照「結束」一節的規則該自己結束 | experimental | `main.swift:75-113`、`ToolPanel.swift:97-101`、`ToolPanel.swift:153-174`、`PluginServices.swift:65-68` |
-| `cubi --render-widget <id> <session 名> <out.png>` | 用一個假 session（id `render-widget`、沒有 cwd、沒有時段）跑 `session.info`，畫出資訊窗的列（不含底部按鈕）。環境多一個 `CUBI_RENDER=1` | experimental | `main.swift:117-129`、`SessionWidgetView.swift:100` |
-| `cubi --tool-run <id> <action> [args…]` | 走套件的檢查執行一條指令，印 `{ok,out,err}`；參數寫 `-` 從 stdin 讀。跟面板有三處不同：`reveal` 只印路徑、不在 Finder 選取；沒有時限；執行與拒絕不寫 log。找不到套件時印出它被拒載的原因。`text` 參數也可以直接寫在命令列，寫 `-` 才從 stdin 讀。stderr 會多一行 `plugins: …` 的 log，可以忽略 | stable | `main.swift:236-264` |
+見 [install.md](install.md)：檔案佈局、從 Cubi 安裝與更新、移除，以及試跑套件的命令列（`--validate-plugin`、`--render-panel`、`--render-widget`、`--tool-run`）。

@@ -198,9 +198,14 @@ public final class ServiceProcess: @unchecked Sendable {
         }
     }
 
+    /// `stop`'s wait before SIGTERM, and again before SIGKILL (reference.md: 2 s, then 2 s).
+    public static let stopGrace: TimeInterval = 2
+    /// `stopNow`'s wait between SIGTERM and SIGKILL when Cubi quits (reference.md: 1 s).
+    public static let quitWait: TimeInterval = 1
+
     /// Closes its stdin (the service's cue to end), then after `grace` sends SIGTERM to its group,
     /// and after another `grace` SIGKILL.
-    public func stop(grace: TimeInterval = 2) {
+    public func stop(grace: TimeInterval = ServiceProcess.stopGrace) {
         lock.lock(); closeInput(); lock.unlock()
         Self.stopTimers.asyncAfter(deadline: .now() + grace) { [self] in
             guard signalIfRunning(SIGTERM) else { return }
@@ -212,7 +217,7 @@ public final class ServiceProcess: @unchecked Sendable {
 
     /// For Cubi quitting, when nothing scheduled would run: stdin closed and SIGTERM to the group at
     /// once, then SIGKILL if it has not ended within `wait` seconds. Returns once it is done.
-    public func stopNow(wait: TimeInterval = 1) {
+    public func stopNow(wait: TimeInterval = ServiceProcess.quitWait) {
         lock.lock(); closeInput(); lock.unlock()
         _ = signalIfRunning(SIGTERM)
         let deadline = Date().addingTimeInterval(wait)

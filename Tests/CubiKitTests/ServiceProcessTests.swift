@@ -156,6 +156,37 @@ private func start(_ argv: [String], in dir: String = FileManager.default.tempor
     #expect(run.exit(within: 5) == .signal(SIGKILL))
 }
 
+/// The middle step on its own: a service that neither reads stdin nor traps TERM ends by SIGTERM
+/// (not SIGKILL), and not before the grace is over.
+@Test func aServiceThatIgnoresItsStdinEndsBySIGTERMAfterTheGrace() throws {
+    let (p, run) = try start(["/bin/sh", "-c", "echo ready; while :; do sleep 1; done"])
+    #expect(run.firstLine(within: 5) == "ready")
+    p.stop(grace: 0.5)
+    #expect(run.exit(within: 0.3) == nil)
+    #expect(run.exit(within: 5) == .signal(SIGTERM))
+}
+
+/// With the defaults reference.md states: SIGTERM 2 s after stdin closes (the 2 s, not 0.3).
+@Test func theDefaultGraceIsTwoSeconds() throws {
+    let (p, run) = try start(["/bin/sh", "-c", "echo ready; while :; do sleep 1; done"])
+    #expect(run.firstLine(within: 5) == "ready")
+    let began = Date()
+    p.stop()
+    #expect(run.exit(within: 6) == .signal(SIGTERM))
+    let took = Date().timeIntervalSince(began)
+    #expect(took >= 1.9 && took < 3.5, "\(took)")
+}
+
+/// When Cubi quits, SIGTERM goes at once: a service that ends on it is gone well before `wait`.
+@Test func stoppingNowSendsSIGTERMAtOnce() throws {
+    let (p, run) = try start(["/bin/sh", "-c", "trap 'exit 0' TERM; echo ready; while :; do sleep 0.1; done"])
+    #expect(run.firstLine(within: 5) == "ready")
+    let began = Date()
+    p.stopNow(wait: 3)
+    #expect(Date().timeIntervalSince(began) < 1.5)
+    #expect(run.exit(within: 5) == .code(0))
+}
+
 @Test func nothingItStartedOutlivesIt() throws {
     func gone(_ pid: pid_t, within seconds: Double) -> Bool {
         let deadline = Date().addingTimeInterval(seconds)

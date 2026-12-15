@@ -94,7 +94,8 @@ private struct Scratch {
     ]
     for (entries, failure) in cases {
         let into = try s.folder()
-        #expect(try PluginArchive.unpack(try s.zip(entries), id: "lan-nudge", into: into) == .failure(failure))
+        let zip = try s.zip(entries)
+        #expect(PluginArchive.unpack(zip, id: "lan-nudge", into: into) == .failure(failure))
         #expect(s.isEmpty(into))
     }
 }
@@ -106,7 +107,8 @@ private struct Scratch {
     let zip = try s.zip([("lan-nudge/ok.txt", "ok", nil), ("lan-nudge/hidden.txt", "x", nil)], hide: ["lan-nudge/hidden.txt"])
     let data = try Data(contentsOf: zip)
     #expect(PluginArchive.centralDirectory(data)?.map(\.name) == ["lan-nudge/ok.txt"])
-    #expect(try PluginArchive.unpack(zip, id: "lan-nudge", into: try s.folder()) == .failure(.treeDiffers("lan-nudge/hidden.txt")))
+    let into = try s.folder()
+    #expect(PluginArchive.unpack(zip, id: "lan-nudge", into: into) == .failure(.treeDiffers("lan-nudge/hidden.txt")))
 }
 
 @Test func namesThatAreNotPlainPathsUnderThePluginsFolderAreRefused() throws {
@@ -123,8 +125,10 @@ private struct Scratch {
 @Test func tooManyOrTooLargeIsRefusedFromTheListAlone() throws {
     let s = try Scratch(); defer { s.cleanUp() }
     let zip = try s.zip([("sprint/a", String(repeating: "x", count: 100), nil), ("sprint/b", "y", nil)])
-    #expect(try PluginArchive.unpack(zip, id: "sprint", into: try s.folder(), limits: .init(files: 1, bytes: 1000)) == .failure(.tooMany))
-    #expect(try PluginArchive.unpack(zip, id: "sprint", into: try s.folder(), limits: .init(files: 10, bytes: 50)) == .failure(.tooLarge))
+    let first = try s.folder()
+    #expect(PluginArchive.unpack(zip, id: "sprint", into: first, limits: .init(files: 1, bytes: 1000)) == .failure(.tooMany))
+    let second = try s.folder()
+    #expect(PluginArchive.unpack(zip, id: "sprint", into: second, limits: .init(files: 10, bytes: 50)) == .failure(.tooLarge))
 }
 
 @Test func whatIsNotAZipOrNotAnEmptyFolderIsRefused() throws {
@@ -132,10 +136,11 @@ private struct Scratch {
     let zip = try s.zip([("sprint/a", "x", nil)])
     let truncated = s.root.appendingPathComponent("truncated.zip")
     try Data(try Data(contentsOf: zip).prefix(30)).write(to: truncated)
-    #expect(try PluginArchive.unpack(truncated, id: "sprint", into: try s.folder()) == .failure(.unreadable))
+    let into = try s.folder()
+    #expect(PluginArchive.unpack(truncated, id: "sprint", into: into) == .failure(.unreadable))
     let used = try s.folder()
     try Data("x".utf8).write(to: used.appendingPathComponent("already"))
-    #expect(try PluginArchive.unpack(zip, id: "sprint", into: used) == .failure(.unpackFailed))
+    #expect(PluginArchive.unpack(zip, id: "sprint", into: used) == .failure(.unpackFailed))
 }
 
 /// The tree check alone, on folders made here: what ditto could leave that the list does not say.
@@ -150,17 +155,20 @@ private struct Scratch {
         return f
     }
     let limits = PluginArchive.Limits.standard
-    #expect(try PluginArchive.checkTree(try tree { _ in }, id: "p", files: ["p/a"], limits: limits) == nil)
-    #expect(try PluginArchive.checkTree(try tree { try fm.createSymbolicLink(atPath: $0.appendingPathComponent("p/l").path, withDestinationPath: "/") },
-                                    id: "p", files: ["p/a"], limits: limits) == .notAPlainFile("p/l"))
-    #expect(try PluginArchive.checkTree(try tree { try fm.linkItem(at: $0.appendingPathComponent("p/a"), to: $0.appendingPathComponent("p/b")) },
-                                    id: "p", files: ["p/a", "p/b"], limits: limits) == .notAPlainFile("p/a")
-            || (try PluginArchive.checkTree(try tree { try fm.linkItem(at: $0.appendingPathComponent("p/a"), to: $0.appendingPathComponent("p/b")) },
-                                       id: "p", files: ["p/a", "p/b"], limits: limits) == .notAPlainFile("p/b")))
-    #expect(try PluginArchive.checkTree(try tree { try Data().write(to: $0.appendingPathComponent("p/extra")) },
-                                    id: "p", files: ["p/a"], limits: limits) == .treeDiffers("p/extra"))
-    #expect(try PluginArchive.checkTree(try tree { _ in }, id: "p", files: ["p/a", "p/gone"], limits: limits) == .treeDiffers("p/gone"))
-    #expect(try PluginArchive.checkTree(try tree { try Data().write(to: $0.appendingPathComponent("top")) },
-                                    id: "p", files: ["p/a"], limits: limits) == .treeDiffers("最上層"))
-    #expect(try PluginArchive.checkTree(try tree { _ in }, id: "p", files: ["p/a"], limits: .init(files: 10, bytes: 0)) == .tooLarge)
+    let plain = try tree { _ in }
+    #expect(PluginArchive.checkTree(plain, id: "p", files: ["p/a"], limits: limits) == nil)
+    let symlinked = try tree { try fm.createSymbolicLink(atPath: $0.appendingPathComponent("p/l").path, withDestinationPath: "/") }
+    #expect(PluginArchive.checkTree(symlinked, id: "p", files: ["p/a"], limits: limits) == .notAPlainFile("p/l"))
+    let hardLinked = try tree { try fm.linkItem(at: $0.appendingPathComponent("p/a"), to: $0.appendingPathComponent("p/b")) }
+    let hardLinkedAgain = try tree { try fm.linkItem(at: $0.appendingPathComponent("p/a"), to: $0.appendingPathComponent("p/b")) }
+    #expect(PluginArchive.checkTree(hardLinked, id: "p", files: ["p/a", "p/b"], limits: limits) == .notAPlainFile("p/a")
+            || PluginArchive.checkTree(hardLinkedAgain, id: "p", files: ["p/a", "p/b"], limits: limits) == .notAPlainFile("p/b"))
+    let extra = try tree { try Data().write(to: $0.appendingPathComponent("p/extra")) }
+    #expect(PluginArchive.checkTree(extra, id: "p", files: ["p/a"], limits: limits) == .treeDiffers("p/extra"))
+    let missing = try tree { _ in }
+    #expect(PluginArchive.checkTree(missing, id: "p", files: ["p/a", "p/gone"], limits: limits) == .treeDiffers("p/gone"))
+    let topLevel = try tree { try Data().write(to: $0.appendingPathComponent("top")) }
+    #expect(PluginArchive.checkTree(topLevel, id: "p", files: ["p/a"], limits: limits) == .treeDiffers("最上層"))
+    let small = try tree { _ in }
+    #expect(PluginArchive.checkTree(small, id: "p", files: ["p/a"], limits: .init(files: 10, bytes: 0)) == .tooLarge)
 }

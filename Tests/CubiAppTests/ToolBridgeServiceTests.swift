@@ -52,7 +52,10 @@ struct ToolBridgeServiceTests {
         """#)
         defer { r.cleanUp() }
         let bridge = ToolBridge(isEnabled: { true }, services: { r.services })
-        bridge.tool = try #require(r.registry.tools.first)
+        // Unwrapped first: assigned straight to the optional `tool`, #require would check an optional of
+        // an optional, which is never nil.
+        let tool = try #require(r.registry.tools.first)
+        bridge.tool = tool
         let replies = Replies()
         ask(bridge, replies, ["action": "service.state", "args": [String]()])
         #expect(replies.last?["ok"] as? Bool == true && replies.last?["state"] is NSNull)
@@ -69,7 +72,10 @@ struct ToolBridgeServiceTests {
         let r = try ServiceRig("bridge-call", events: ["reply"], script: echoCalls)
         defer { r.cleanUp() }
         let bridge = ToolBridge(isEnabled: { true }, services: { r.services })
-        bridge.tool = try #require(r.registry.tools.first)
+        // Unwrapped first: assigned straight to the optional `tool`, #require would check an optional of
+        // an optional, which is never nil.
+        let tool = try #require(r.registry.tools.first)
+        bridge.tool = tool
         r.start()
         try await r.waitFor { r.services.entries["bridge-call"]?.process != nil }
         let replies = Replies()

@@ -14,10 +14,19 @@ final class ServiceOverlayPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        super.appearance = NSAppearance(named: .darkAqua)
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// Part of the island's look (OverlayPanel.appearance): always dark (set in init), whatever Cubi's
+    /// appearance; setting it later does nothing. Overriding only the getter does not work: AppKit's
+    /// effectiveAppearance does not go through it (tried 12-15).
+    override var appearance: NSAppearance? {
+        get { super.appearance }
+        set {}
+    }
 }
 
 /// The frameless nudge: the Cubi comes in (NudgeMotion.enter), the bubble pops out once it is in,

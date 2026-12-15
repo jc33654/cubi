@@ -1,6 +1,6 @@
 import Foundation
 
-// `service` (experimental): one program Cubi starts and keeps running while the plugin is on. Its
+// `service` (stable since 0.4): one program Cubi starts and keeps running while the plugin is on. Its
 // stdin and stdout are Cubi's channel to it, so it takes no arguments. Its argv is its own, not a
 // name in `commands`: a Cubi that does not know `service` (0.2.0 and older) only warns about the key
 // and has no way to start it, from a panel or `cubi --tool-run`.

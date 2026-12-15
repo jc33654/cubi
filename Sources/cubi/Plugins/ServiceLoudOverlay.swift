@@ -1,7 +1,7 @@
 import SwiftUI
 import CubiKit
 
-/// `emphasis: loud` (experimental): a giant round Cubi, `NudgeMotion.loudHeightShare` of the screen's
+/// `emphasis: loud` (stable since 0.4): a giant round Cubi, `NudgeMotion.loudHeightShare` of the screen's
 /// height, rolls in from the right, stops in the middle making the effect's face under a speech
 /// bubble (who, the message, the plugin's name), and rolls out to the left, all within the
 /// `present`'s seconds. With Reduce Motion: the bubble over a still Cubi in the middle, fading in and out.

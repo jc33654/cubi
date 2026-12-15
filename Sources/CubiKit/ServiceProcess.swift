@@ -1,6 +1,6 @@
 import Foundation
 
-/// One run of a plugin service (experimental). Started without a shell, in the plugin's folder:
+/// One run of a plugin service (stable since 0.4). Started without a shell, in the plugin's folder:
 /// - responsible for itself (disclaimed), so macOS asks about it and grants it, not Cubi; without
 ///   the call that does this, it is not started at all rather than run with Cubi's permissions;
 /// - every signal at its default and none blocked (Cubi ignores SIGPIPE, and an ignored signal

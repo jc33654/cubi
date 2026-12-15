@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import CubiKit
 
-/// What a plugin service's `present` asks for (experimental): a round Cubi coming into the bottom-right
+/// What a plugin service's `present` asks for (stable since 0.4): a round Cubi coming into the bottom-right
 /// corner of the screen under the mouse with a speech bubble, no frame (the knock bounces in, the zap
 /// rolls in, the shake peeks in from the edge, Cubi Cat throws up a rainbow for the face), or with
 /// `emphasis: loud` a giant Cubi across that screen (ServiceLoudView), for the seconds it asks

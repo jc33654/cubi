@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a plugin's service and Cubi say to each other (experimental): one JSON object per line.
+/// What a plugin's service and Cubi say to each other (stable since 0.4): one JSON object per line.
 /// The service writes events on stdout; Cubi writes on its stdin, `hello` first. Nothing here
 /// acts: the app decides what an event does. An event the manifest did not list in
 /// `service.events`, or one that breaks a rule below, is a problem for the log and is dropped.

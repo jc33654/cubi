@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a service's `present` moves its Cubi (experimental): the pose for each effect at a time, and
+/// How a service's `present` moves its Cubi (stable since 0.4): the pose for each effect at a time, and
 /// the giant Cubi's roll for `emphasis: loud`. Pure, so every frame can be checked. Times are seconds
 /// from the start; before it is the first frame, after the end the last.
 ///

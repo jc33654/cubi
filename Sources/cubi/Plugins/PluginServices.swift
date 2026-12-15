@@ -1,7 +1,7 @@
 import Foundation
 import CubiKit
 
-/// Runs the tool plugins' `service` programs (experimental): one per plugin that is on and whose
+/// Runs the tool plugins' `service` programs (stable since 0.4): one per plugin that is on and whose
 /// background-service switch is on. Reads their events, restarts them per `ServiceRestartPolicy`,
 /// and reports what happened to the registry for the settings page.
 @MainActor

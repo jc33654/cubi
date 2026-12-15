@@ -11,7 +11,7 @@ public enum ServiceExit: Sendable, Equatable {
     }
 }
 
-/// What Cubi does after a plugin service exits (experimental). Exit 0 is a deliberate stop and is
+/// What Cubi does after a plugin service exits (stable since 0.4). Exit 0 is a deliberate stop and is
 /// never restarted; one that comes right after the start is shown, so a service does not vanish
 /// without a word. Any other end is a failure: with `restart: on-failure` it is started again after
 /// a growing delay, until too many failures fall in one window.

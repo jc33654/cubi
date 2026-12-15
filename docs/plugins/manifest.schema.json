@@ -82,14 +82,14 @@
               "items": { "type": "string", "not": { "pattern": "^\\$[+-]?[0-9]+$" } },
               "prefixItems": [ { "type": "string", "minLength": 1, "anyOf": [ { "pattern": "/" }, { "const": "~" } ], "description": "The executable: absolute, ~, $plugin/… or relative with a /; never looked up on PATH." } ],
               "description": "Its own argv, no shell, like commands.<action>.run; $plugin is the plugin folder; no $1…$n (it takes no arguments). Every entry must be a string.",
-              "x-stability": "experimental"
+              "x-stability": "stable"
             },
-            "restart": { "enum": ["on-failure", "never"], "description": "Default on-failure: start it again after a non-zero exit or a signal; exit 0 is a deliberate stop.", "x-stability": "experimental" },
-            "events": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["notice", "present", "state", "log", "reply", "companion"] }, "description": "What it may ask Cubi for on stdout; anything else is dropped. companion is known from Cubi 0.3.0 (0.2.x does not know service at all: it warns and runs no service). Cubi skips a name it does not know with a warning; this schema refuses it.", "x-stability": "experimental" }
+            "restart": { "enum": ["on-failure", "never"], "description": "Default on-failure: start it again after a non-zero exit or a signal; exit 0 is a deliberate stop.", "x-stability": "stable" },
+            "events": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["notice", "present", "state", "log", "reply", "companion"] }, "description": "What it may ask Cubi for on stdout; anything else is dropped. companion is known from Cubi 0.3.0 (0.2.x does not know service at all: it warns and runs no service). Cubi skips a name it does not know with a warning; this schema refuses it. companion is experimental.", "x-stability": "stable" }
           },
           "patternProperties": { "^x-": {} },
           "additionalProperties": false,
-          "x-stability": "experimental"
+          "x-stability": "stable"
         }
       }
     },

@@ -74,7 +74,7 @@ private struct ToolCard: View {
                 if tool.panel.style == .cubi { TraitTag(text: "樣式包") }
             }
             if tool.service != nil {
-                SettingRow(title: "背景服務", help: "開著才會啟動：插件開著時一直在背景執行，可能在區域網路上收發資料。它的權限（例如區域網路）算它自己的，不沿用 Cubi 的。實驗中。") {
+                SettingRow(title: "背景服務", help: "開著才會啟動：插件開著時一直在背景執行，可能在區域網路上收發資料。它的權限（例如區域網路）算它自己的，不沿用 Cubi 的。") {
                     if let status = registry.serviceStatus[tool.id] {
                         StatusPill(text: status.text, tone: status.tone.pill).lineLimit(2)
                     }

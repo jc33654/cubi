@@ -6,7 +6,8 @@ import CubiKit
 // bubble, and Cubi tells the service that sent it (`confirmed`). Only the bubble takes the mouse: the
 // panel lets clicks through except while the pointer is over it, so the rest of the screen works as
 // before. Clicking never takes focus from the app in front (the panel never becomes key). The loud one
-// plays across the screen, then waits as the card in the corner. Locked or asleep, it is put away and
+// plays across the screen, then waits as the card in the corner (beside the plugin's Cubi Cat when that
+// took it too, ServiceOverlay+Companion). Locked or asleep, it is put away and
 // comes back after; when its service ends, it goes without `confirmed` (nobody to tell).
 extension ServiceOverlay {
     struct Waiting {
@@ -37,7 +38,10 @@ extension ServiceOverlay {
             onBubble: sticky ? { [weak self, weak panel] rect in self?.bubbleMoved(rect, in: panel) } : nil))
     }
 
-    func stick(_ request: ServiceProtocol.Present, from sender: Sender, panel: NSPanel, screen: NSScreen, reduceMotion: Bool) {
+    /// `besideCompanion`: the plugin's Cubi Cat took the loud one too, and it waits beside it rather
+    /// than as the card (if it is still up then).
+    func stick(_ request: ServiceProtocol.Present, from sender: Sender, panel: NSPanel, screen: NSScreen, reduceMotion: Bool,
+               besideCompanion: Bool = false) {
         waiting = Waiting(request: request, sender: sender)
         let loud = request.emphasis == .loud
         if !loud { startHover() }
@@ -48,6 +52,10 @@ extension ServiceOverlay {
             // At rest: drawn still from now on (no timeline running while it waits); the loud one
             // becomes the card in the corner of the screen it played on.
             guard loud else { return self.fill(panel, request, from: waiting.sender, reduceMotion: reduceMotion, frozenAt: rest) }
+            if self.restsBesideCompanion(waiting.sender.id, besideCompanion: besideCompanion) {
+                self.close()
+                return self.waitBesideCompanion(request, from: waiting.sender)
+            }
             let card = self.card(request, from: waiting.sender, on: screen.visibleFrame, reduceMotion: reduceMotion, frozenAt: rest)
             panel.orderOut(nil)
             panel.contentView = nil
@@ -57,6 +65,12 @@ extension ServiceOverlay {
                 self.startHover()
             }
         }
+    }
+
+    /// Where a loud sticky one waits once played, decided before anything is drawn: beside the
+    /// plugin's Cubi Cat if that took it too and is still on the Space in front; otherwise the card.
+    func restsBesideCompanion(_ id: String, besideCompanion: Bool) -> Bool {
+        besideCompanion && companions.isOnScreen(id)
     }
 
     /// 確認 on `shown`: off the screen, then the service hears it.

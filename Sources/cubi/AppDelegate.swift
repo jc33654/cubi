@@ -125,14 +125,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             present: { [overlay] request, sender in overlay.show(request, from: sender) })
         self.services = services
-        services.onServiceEnded = { [overlay] in overlay.dismiss(pluginID: $0) }
+        services.onServiceEnded = { [overlay] in overlay.serviceEnded($0) }
+        overlay.companions.open = { [toolPanels] in toolPanels.show($0) }
         toolPanels.services = services
         coordinator.registry.services = services
         coordinator.registry.panels = toolPanels
         coordinator.registry.recoverInterruptedInstalls()
         services.onState = { [toolPanels] in toolPanels.serviceStateChanged($0, $1) }
-        coordinator.registry.onChange = { [weak services] in services?.sync() }
+        coordinator.registry.onChange = { [weak services, weak overlay, registry = coordinator.registry] in
+            services?.sync()
+            overlay?.companions.prune(keeping: Set(registry.tools.map(\.id)))
+        }
         services.sync()
+        overlay.companions.prune(keeping: Set(coordinator.registry.tools.map(\.id)))
         // Where development left project-local hooks behind; the settings window offers to clean them.
         if UserDefaults.standard.stringArray(forKey: HookSetupModel.projectLocalKey) == nil {
             UserDefaults.standard.set(["~/Documents/cubi"], forKey: HookSetupModel.projectLocalKey)

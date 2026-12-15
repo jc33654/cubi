@@ -31,11 +31,25 @@ final class ServiceOverlay {
     /// The sticky card waiting for 確認, and the timer that lets the mouse reach its bubble.
     var waiting: Waiting?
     var hover: Timer?
+    /// The services' Cubi Cats on the desktop, and the plugin whose one is taking a present (or
+    /// waiting for its 確認) now: busy meanwhile, as with a card (ServiceOverlay+Companion).
+    let companions: CompanionStage
+    var companionTaking: String?
+    var companionClosing: Task<Void, Never>?
+    /// A sticky one waiting for 確認 beside the companion (and who sent it), to move to the card if
+    /// the companion goes off the Space in front.
+    var companionWait: (request: ServiceProtocol.Present, sender: Sender)?
     private var observers: [NSObjectProtocol] = []
     private var lockObservers: [NSObjectProtocol] = []
 
-    init() {
+    /// `companions`: the services' Cubi Cats; none until they are drawn.
+    init(companions: CompanionStage = NoCompanions()) {
+        self.companions = companions
+        companions.onGone = { [weak self] in self?.companionGone($0) }
         let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.moveCompanionWaitIfHidden() }
+        })
         observers.append(center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.screensAsleep = true
@@ -57,15 +71,40 @@ final class ServiceOverlay {
         })
     }
 
+    /// Where a present goes, decided before anything is drawn: refused (as `presented` says why), to
+    /// the plugin's Cubi Cat, or to the card (the loud one across the screen), the cat taking it too.
+    enum Destination: Equatable {
+        case refused(String)
+        case companion
+        case card(alsoCompanion: Bool)
+    }
+
+    func destination(for request: ServiceProtocol.Present, from sender: Sender, screensAway: Bool) -> Destination {
+        if let refusal = PresentGate.refusal(stickyPutAway: waiting?.hidden == true, cardUp: panel != nil,
+                                             companionTaking: companionTaking != nil, screensAway: screensAway) {
+            return .refused(refusal)
+        }
+        switch CompanionRoute.of(loud: request.emphasis == .loud, companionOnScreen: companions.isOnScreen(sender.id)) {
+        case .companion: return .companion
+        case .loudAndCompanion: return .card(alsoCompanion: true)
+        case .overlay: return .card(alsoCompanion: false)
+        }
+    }
+
     /// nil when it is on screen; otherwise why not, as `presented` says it: "busy" (one is up, no
     /// queue) or "unavailable" (screen locked or asleep, no screen, or a sticky one put away until then).
     func show(_ request: ServiceProtocol.Present, from sender: Sender) -> String? {
-        if waiting?.hidden == true { return "unavailable" }
-        guard panel == nil else { return "busy" }
-        guard !screensAsleep, !Self.screenLocked() else { return "unavailable" }
+        moveCompanionWaitIfHidden()
+        let alsoCompanion: Bool
+        switch destination(for: request, from: sender, screensAway: screensAsleep || Self.screenLocked()) {
+        case .refused(let why): return why
+        case .companion: return takeOnCompanion(request, from: sender)
+        case .card(let also): alsoCompanion = also
+        }
         let screens = NSScreen.screens
         guard let screen = screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? screens.first else { return "unavailable" }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if alsoCompanion { companions.react(sender.id, to: request, bubble: false, confirm: nil) }
         let panel: NSPanel
         if request.emphasis == .loud {
             panel = ServiceOverlayPanel(contentRect: screen.frame)
@@ -89,7 +128,7 @@ final class ServiceOverlay {
             Sounds.play(cue)
         }
         if request.sticky {
-            stick(request, from: sender, panel: panel, screen: screen, reduceMotion: reduceMotion)
+            stick(request, from: sender, panel: panel, screen: screen, reduceMotion: reduceMotion, besideCompanion: alsoCompanion)
         } else {
             closing = Task { @MainActor [weak self] in
                 // Busy for all of it: the service times the next one by the same seconds. Cancelled or

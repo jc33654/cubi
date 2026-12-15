@@ -154,6 +154,18 @@ if let i = at("--render-settings"), i + 2 < arguments.count {
     exit(ok ? 0 : 1)
 }
 
+// Offline picture of the 開新 session dialog, window off screen and never in front:
+//   --render-new-session <out.png> [--dark] [--empty]
+//   (made-up folders under $HOME, never the real recent projects; --empty: none at all)
+if let i = at("--render-new-session"), i + 1 < arguments.count {
+    let ok = MainActor.assumeIsolated {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        return NewSessionWindow.render(sample: arguments.contains("--empty") ? .empty : .filled, dark: arguments.contains("--dark"),
+                                       to: URL(fileURLWithPath: arguments[i + 1]))
+    }
+    exit(ok ? 0 : 1)
+}
+
 // Hook management from the terminal (the same code the settings window uses).
 //   --hooks-status             what is installed
 //   --hooks-plan [--retire-notify]   show the diff an install would make, write nothing

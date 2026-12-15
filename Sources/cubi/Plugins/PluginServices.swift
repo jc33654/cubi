@@ -6,42 +6,6 @@ import CubiKit
 /// and reports what happened to the registry for the settings page.
 @MainActor
 final class PluginServices {
-    struct Status: Equatable {
-        enum Tone { case good, warning, danger, neutral }
-        var text: String
-        var tone: Tone
-    }
-
-    /// One plugin's service; internal so the panel's calls (PluginServices+Panel) reach it.
-    final class Entry {
-        let tool: ToolPlugin
-        let spec: ToolPlugin.Service
-        var policy: ServiceRestartPolicy
-        var process: ServiceProcess?
-        var token = UUID()
-        var startedAt = ContinuousClock.now
-        /// Cubi asked it to end: that end is not a failure.
-        var stopping = false
-        var relaunchAfterStop = false
-        var restart: Task<Void, Never>?
-        var reader = ServiceLineReader()
-        var lines = ServiceRateLimit(count: ServiceProtocol.linesPerSecond, per: .seconds(1))
-        var logs = ServiceRateLimit(count: ServiceProtocol.logsPerMinute, per: .seconds(60))
-        var problems = ServiceRateLimit(count: PluginServices.problemsPerMinute, per: .seconds(60))
-        var notices = ServiceRateLimit(count: 1, per: ServiceProtocol.noticeInterval)
-        var tail = ServiceTail()
-        var state: JSONValue?
-        var nextCall = 0
-        var calls: [Int: CheckedContinuation<CallResult, Never>] = [:]
-        var replyBudget = ServiceReplyBudget()
-
-        init(tool: ToolPlugin, spec: ToolPlugin.Service) {
-            self.tool = tool
-            self.spec = spec
-            policy = ServiceRestartPolicy(restart: spec.restart)
-        }
-    }
-
     private let registry: PluginRegistry
     var entries: [String: Entry] = [:]
     /// A `notice`: the lines for the island (ServiceProtocol.noticeLines) and a sound (ServiceProtocol.sounds).

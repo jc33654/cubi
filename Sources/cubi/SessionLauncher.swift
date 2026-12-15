@@ -19,6 +19,9 @@ struct LaunchRequest {
     var terminal: TerminalKind
     /// Set: the session starts in Claude Code's restricted mode (see `SessionLaunch.Restricted`).
     var restricted: SessionLaunch.Restricted? = nil
+    /// Set: the session starts in this role (`SessionLaunch.RoleLaunch`). Never with `restricted`, never
+    /// with `.last`: that conversation's role is not known here.
+    var role: RoleCard? = nil
 }
 
 /// Opens a terminal tab in the project directory and types the `claude` command into it, as if
@@ -28,9 +31,19 @@ enum SessionLauncher {
     /// nil when a terminal opened; otherwise what went wrong, for the caller to show.
     /// Ghostty refusing (not scriptable, Automation denied, hung) falls back to Terminal.app.
     static func launch(_ request: LaunchRequest) async -> String? {
-        let command = SessionLaunch.command(directory: request.directory, prompt: request.prompt, resume: request.resume, restricted: request.restricted)
+        let command: String
+        if let role = request.role {
+            switch roleCommand(request, role) {
+            case .success(let line): command = line
+            case .failure(let refusal): return refusal.message
+            }
+        } else {
+            command = SessionLaunch.command(directory: request.directory, prompt: request.prompt, resume: request.resume, restricted: request.restricted)
+        }
         let promptNote = request.prompt.map { " prompt=\($0.count) chars" } ?? ""
         let modeNote = request.restricted.map { " restricted readDirs=\($0.readDirs.count)" } ?? ""
+        // The role's id only: never its name or duties.
+        let roleNote = request.role.map { " role=\($0.id)" } ?? ""
         // A long command (a prompt of a few hundred characters is enough) cannot be typed: see
         // `SessionLaunch.maxTypedBytes`. It goes into a file, and one short line is typed.
         let scriptURL = launchDirectory.appendingPathComponent(UUID().uuidString + ".sh")
@@ -43,14 +56,55 @@ enum SessionLauncher {
             }
         }
         let how = typed.script == nil ? "typed" : "from \(scriptURL.lastPathComponent)"
-        CubiLog.write("launch \(request.terminal.rawValue) in \(request.directory) resume=\(request.resume)\(promptNote)\(modeNote) command=\(command.utf8.count) bytes \(how)")
+        CubiLog.write("launch \(request.terminal.rawValue) in \(request.directory) resume=\(request.resume)\(promptNote)\(modeNote)\(roleNote) command=\(command.utf8.count) bytes \(how)")
+        // Waited for before the terminal is asked, so a quick SessionStart cannot come first.
+        let expectation = request.role.map { expect($0, in: request) }
         var result = await TerminalFocus.run(script(for: request.terminal, directory: request.directory, command: typed.line),
                                              label: "launch \(request.terminal.rawValue)", fallbackBundle: nil)
         if !result.ok, request.terminal == .ghostty {
             CubiLog.write("launch: Ghostty failed (\(result.error)); trying Terminal.app")
             result = await TerminalFocus.run(terminalScript(command: typed.line), label: "launch terminal", fallbackBundle: nil)
         }
+        if !result.ok, let expectation { roleExpectations.discard(expectation) }
         return result.ok ? nil : result.error
+    }
+
+    /// Launches in a role still waiting for their SessionStart (`SessionCoordinator.checkRole`).
+    static var roleExpectations = RoleExpectations()
+
+    struct RoleRefusal: Error { let message: String }
+
+    /// The command for a session in `role`: its duties written to their file first (`writeRoleFile`).
+    private static func roleCommand(_ request: LaunchRequest, _ role: RoleCard) -> Result<String, RoleRefusal> {
+        guard request.restricted == nil else { return .failure(RoleRefusal(message: "受限模式的 session 不能帶角色")) }
+        if case .last = request.resume { return .failure(RoleRefusal(message: "接續上次的對話時不能帶角色")) }
+        let file = launchDirectory.appendingPathComponent(SessionLaunch.roleFileName(id: role.id, duties: role.duties))
+        do {
+            try SessionLaunch.writeRoleFile(role.duties, to: file)
+        } catch {
+            return .failure(RoleRefusal(message: "寫不出角色檔 \(file.path)：\(error.localizedDescription)"))
+        }
+        let launch = SessionLaunch.RoleLaunch(id: role.id, model: role.model, dutiesFile: file.path)
+        guard let line = SessionLaunch.command(directory: request.directory, prompt: request.prompt, resume: request.resume, role: launch) else {
+            return .failure(RoleRefusal(message: "角色的 id 不合格，不開"))
+        }
+        return .success(line)
+    }
+
+    /// Records the launch and, a little after the timeout, logs it if no SessionStart answered it.
+    /// The folder is resolved as claude will report it (/tmp is /private/tmp).
+    private static func expect(_ role: RoleCard, in request: LaunchRequest) -> RoleExpectations.Expectation {
+        let resuming: String? = if case .session(let id) = request.resume { id } else { nil }
+        let expectation = RoleExpectations.Expectation(directory: URL(fileURLWithPath: request.directory).resolvingSymlinksInPath().path,
+                                                       roleID: role.id, resuming: resuming, at: Date().timeIntervalSinceReferenceDate)
+        roleExpectations.record(expectation)
+        Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(RoleExpectations.timeout + 1)) } catch { return }
+            for late in roleExpectations.expire(now: Date().timeIntervalSinceReferenceDate) {
+                CubiLog.write("role check: no session started in \(late.directory) for \(late.roleID) within \(Int(RoleExpectations.timeout))s")
+            }
+        }
+        return expectation
     }
 
     /// Where the files of commands too long to type are kept (see `SessionLaunch.typed`).

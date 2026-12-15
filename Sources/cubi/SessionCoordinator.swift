@@ -110,6 +110,7 @@ final class SessionCoordinator {
 
     func start() {
         RelayInstaller.ensureInstalled()
+        clearUnusedRoleFiles()
         // Before the first sync(): it persists these sets, and would write them back empty.
         store.dismissed = Self.loadSet(Self.dismissedKey)
         store.manuallyRested = Self.loadSet(Self.restedKey)
@@ -239,6 +240,7 @@ final class SessionCoordinator {
         }
 
         let isNew = store.sessions[sessionID] == nil
+        checkRole(decoded, isNew: isNew)
         let effects = store.apply(decoded, now: Date().timeIntervalSinceReferenceDate)
         if isNew { applyRegistryNames(only: sessionID) }
         CubiLog.write("event \(decoded.event.name) session=\(sessionID.prefix(8)) pending=\(pending.count)")

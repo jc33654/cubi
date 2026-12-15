@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The shell line that starts a Claude Code session in a directory, typed into a terminal the
@@ -62,7 +63,41 @@ public enum SessionLaunch {
     }
 
     public static func command(directory: String, prompt: String?, resume: Resume, restricted: Restricted? = nil) -> String {
-        var parts = ["cd", ClaudeHookInstaller.shellQuote(directory), "&&", "claude"]
+        line(directory: directory, prompt: prompt, resume: resume, restricted: restricted, role: nil)
+    }
+
+    /// A role to open a session in (`RoleCard`, 0.4). Its duties are never put on the command line, where
+    /// `ps` and the shell's history would show them: Claude Code reads them from `dutiesFile`
+    /// (`--append-system-prompt-file`, see `roleFileName`).
+    public struct RoleLaunch: Equatable, Sendable {
+        public var id: String
+        public var model: RoleModel
+        public var dutiesFile: String
+
+        public init(id: String, model: RoleModel, dutiesFile: String) {
+            self.id = id
+            self.model = model
+            self.dutiesFile = dutiesFile
+        }
+    }
+
+    /// `command` for a session opened in a role: `CUBI_ROLE=<id>` for this one command only (no `export`:
+    /// a typed line would leave it in the tab's shell for every claude started there later), so the
+    /// relay can tell Cubi the role. There is no `restricted` here: a restricted session never takes a
+    /// role. nil when the id is not one (`RoleCard.isValidID`): it goes on the line unquoted.
+    public static func command(directory: String, prompt: String?, resume: Resume, role: RoleLaunch) -> String? {
+        guard RoleCard.isValidID(role.id) else { return nil }
+        return line(directory: directory, prompt: prompt, resume: resume, restricted: nil, role: role)
+    }
+
+    private static func line(directory: String, prompt: String?, resume: Resume, restricted: Restricted?, role: RoleLaunch?) -> String {
+        var parts = ["cd", ClaudeHookInstaller.shellQuote(directory), "&&"]
+        if let role { parts.append("CUBI_ROLE=" + role.id) }
+        parts.append("claude")
+        if let role {
+            parts += ["--append-system-prompt-file", ClaudeHookInstaller.shellQuote(role.dutiesFile)]
+            if role.model != .inherit { parts += ["--model", ClaudeHookInstaller.shellQuote(role.model.rawValue)] }
+        }
         if let restricted {
             // `--tools` and `--add-dir` take any number of values: each is followed by another
             // option or the closing `--`, never by the prompt.
@@ -107,6 +142,50 @@ public enum SessionLaunch {
     }
 
     public enum ScriptError: Error, Equatable { case notWritten(String) }
+
+    /// The file a role's duties are read from: one per role and per text (`role-<id>-<first 16 hex of
+    /// the text's SHA-256>.txt`). Claude Code builds the system prompt on a conversation's first request,
+    /// maybe again after compacting, so the file must outlive the launch: the same role with the same
+    /// text always points at the same file, which stays while it is in use (`clearRoleFiles`).
+    public static func roleFileName(id: String, duties: String) -> String {
+        let hash = SHA256.hash(data: Data(duties.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "role-\(id)-\(hash.prefix(16)).txt"
+    }
+
+    /// Writes `duties` to `url` for the user's eyes only, as `writeScript` does (directory 0700 every
+    /// time, file 0600). When the file is already there with that text it is only touched: its
+    /// modification time says when it was last used. Written whole, then renamed, so it is never read
+    /// half written.
+    public static func writeRoleFile(_ duties: String, to url: URL, now: Date = Date()) throws {
+        let fm = FileManager.default, directory = url.deletingLastPathComponent(), data = Data(duties.utf8)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        if fm.contents(atPath: url.path) == data {
+            try fm.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+            return
+        }
+        let temp = directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+        guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw ScriptError.notWritten(temp.path)
+        }
+        guard rename(temp.path, url.path) == 0 else {
+            try? fm.removeItem(at: temp)
+            throw ScriptError.notWritten(url.path)
+        }
+    }
+
+    /// Removes role files (`role-*.txt`) in `directory` that are not in `keeping` (the current text of
+    /// every role, by `roleFileName`) and were not used for `olderThan` seconds: a session opened with
+    /// an older text may still read it, and the text is in the role store anyway.
+    public static func clearRoleFiles(in directory: URL, keeping: Set<String>, olderThan: TimeInterval = 30 * 86400, now: Date = Date()) {
+        let fm = FileManager.default
+        for old in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let name = old.lastPathComponent
+            guard name.hasPrefix("role-"), old.pathExtension == "txt", !keeping.contains(name) else { continue }
+            let used = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if used < now.addingTimeInterval(-olderThan) { try? fm.removeItem(at: old) }
+        }
+    }
 
     /// Writes the file of a command too long to type into `directory`, for the user's eyes only
     /// (it holds the first prompt in full): the directory is made 0700 every time, whatever it

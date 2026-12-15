@@ -178,6 +178,7 @@ func buildEnvelope(args: Args, payload: [UInt8]) -> [UInt8] {
     s += ",\"term_session_id\":" + jsonOptional(env("TERM_SESSION_ID"))
     s += ",\"tty\":" + jsonOptional(findAncestorTTY())
     if args.restricted { s += ",\"restricted\":true" }   // absent otherwise: the envelope is what it always was
+    if let role = env("CUBI_ROLE") { s += ",\"cubi_role\":" + jsonString(role) }   // as is: Cubi checks it; absent when not set
     s += "}"
     s += ",\"payload\":" + payloadText
     s += "}\n"

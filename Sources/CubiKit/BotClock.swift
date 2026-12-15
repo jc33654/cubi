@@ -59,6 +59,10 @@ public struct BotClockPlan: Sendable {
     public private(set) var interval: Double? = BotFrames.active
     private var changes = 0
     private var lastTick: Double?
+    /// The screen is locked or asleep: nothing ticks until `resume`. Changes are still counted (the
+    /// robots' models keep up), a switch decided before is not made, and the first tick after steps
+    /// every robot to then, so the picture is the latest and nothing missed is played.
+    public private(set) var suspended = false
 
     /// A switch decided at a tick: the new interval, how long until waking when it stops, and the
     /// changes seen when it was decided.
@@ -72,7 +76,7 @@ public struct BotClockPlan: Sendable {
 
     /// A tick at `now`: true for the first time this moment is ticked (step the robots then).
     public mutating func ticks(at now: Double) -> Bool {
-        guard lastTick != now else { return false }
+        guard !suspended, lastTick != now else { return false }
         lastTick = now
         return true
     }
@@ -86,7 +90,7 @@ public struct BotClockPlan: Sendable {
 
     /// Makes `next`: false when something changed since it was decided, or it already holds.
     public mutating func apply(_ next: Switch) -> Bool {
-        guard next.seen == changes, next.interval != interval else { return false }
+        guard !suspended, next.seen == changes, next.interval != interval else { return false }
         interval = next.interval
         return true
     }
@@ -95,7 +99,21 @@ public struct BotClockPlan: Sendable {
     /// starts ticking again.
     public mutating func changed() -> Bool {
         changes += 1
-        guard interval == nil else { return false }
+        guard !suspended, interval == nil else { return false }
+        interval = BotFrames.active
+        return true
+    }
+
+    /// The screen went locked or asleep: stopped until `resume`.
+    public mutating func suspend() {
+        suspended = true
+        interval = nil
+    }
+
+    /// Seen again: true when it was suspended and ticks again from now.
+    public mutating func resume() -> Bool {
+        guard suspended else { return false }
+        suspended = false
         interval = BotFrames.active
         return true
     }

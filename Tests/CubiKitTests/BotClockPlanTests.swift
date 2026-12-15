@@ -147,3 +147,27 @@ private func island(_ states: [BotState], seconds: Double, changeAt: Double? = n
     let applied = stale.map { racing.apply($0) } ?? true
     #expect(!applied && racing.interval == BotFrames.active)
 }
+
+@Test func aSuspendedClockNeitherTicksNorRestartsAndResumesFromNow() {
+    var plan = BotClockPlan()
+    let first = plan.ticks(at: 1)
+    #expect(first)
+    plan.suspend()
+    let whileSuspended = plan.ticks(at: 2)
+    #expect(plan.suspended && plan.interval == nil && !whileSuspended)
+    // A change is counted but does not start it.
+    let restarted = plan.changed()
+    #expect(!restarted && plan.interval == nil)
+    // A switch decided while suspended (seen = the current count, so only `suspended` refuses it).
+    let late = plan.decide([settled(.sleeping)])
+    let applied = late.map { plan.apply($0) } ?? true
+    #expect(late != nil && !applied && plan.interval == nil)
+    plan.suspend()
+    #expect(plan.suspended)
+    let resumed = plan.resume()
+    #expect(resumed && !plan.suspended && plan.interval == BotFrames.active)
+    let afterResume = plan.ticks(at: 3)
+    #expect(afterResume)
+    let again = plan.resume()
+    #expect(!again)
+}

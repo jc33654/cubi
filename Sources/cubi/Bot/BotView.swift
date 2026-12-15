@@ -27,6 +27,9 @@ final class BotClock {
     @ObservationIgnored var bots: () -> [BotRuntime]
     @ObservationIgnored private var plan = BotClockPlan()
     @ObservationIgnored private var wake: Task<Void, Never>?
+    /// A change while suspended: is the screen really still locked or asleep? An unlock or wake
+    /// notification can go missing, and the island must not stay frozen (ScreenLockWatcher.recheck).
+    @ObservationIgnored var changedWhileSuspended: () -> Void = {}
 
     init(bots: @escaping () -> [BotRuntime] = { [] }) {
         self.bots = bots
@@ -46,7 +49,22 @@ final class BotClock {
     func changed() {
         wake?.cancel()
         wake = nil
-        if plan.changed() { show() }
+        let restarts = plan.changed()
+        if plan.suspended { return changedWhileSuspended() }
+        if restarts { show() }
+    }
+
+    /// The screen went locked or asleep (ScreenLockWatcher): no ticks until `resume`.
+    func suspend() {
+        wake?.cancel()
+        wake = nil
+        plan.suspend()
+        interval = plan.interval
+    }
+
+    /// Seen again: ticking from now, the first tick stepping every robot to the latest.
+    func resume() {
+        if plan.resume() { show() }
     }
 
     private func make(_ next: BotClockPlan.Switch) {

@@ -1,0 +1,89 @@
+import AppKit
+
+/// Whether the screen can be seen: locked (screenIsLocked / screenIsUnlocked, distributed) or asleep
+/// (screensDidSleep / screensDidWake) hides it. `onChange(true)` when it becomes hidden, `onChange(false)`
+/// when neither holds any more. It starts from the real state (Cubi may start while locked), and
+/// `recheck` reads that again for a notification that never came: distributed ones are not
+/// guaranteed, and sleep and lock interleave many ways.
+@MainActor
+final class ScreenLockWatcher {
+    struct Seen: Equatable {
+        var locked: Bool
+        var asleep: Bool
+    }
+
+    private(set) var seen: Seen
+    var hidden: Bool { seen.locked || seen.asleep }
+    private let current: () -> Seen
+    private let onChange: (Bool) -> Void
+    private var observers: [NSObjectProtocol] = []
+
+    /// The centres and the state reader are the system's in the app; a test passes its own, so it
+    /// never posts the real screenIsLocked (Cubi running on the same Mac would get it).
+    init(workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         distributed: NotificationCenter = DistributedNotificationCenter.default(),
+         current: @escaping () -> Seen = ScreenLockWatcher.systemState,
+         onChange: @escaping (Bool) -> Void) {
+        self.current = current
+        self.onChange = onChange
+        seen = current()
+        observe(workspace, NSWorkspace.screensDidSleepNotification, "screen-sleep") { $0.asleep = true }
+        observe(workspace, NSWorkspace.screensDidWakeNotification, "screen-wake") { $0.asleep = false }
+        observe(distributed, .init("com.apple.screenIsLocked"), "locked") { $0.locked = true }
+        observe(distributed, .init("com.apple.screenIsUnlocked"), "unlocked") { $0.locked = false }
+    }
+
+    /// `clock` stopped while the screen is hidden: from the state at the start, on every change, and a
+    /// change while stopped (a session event) rechecks the real state (AppDelegate's island clock).
+    static func stopping(_ clock: BotClock,
+                         workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+                         distributed: NotificationCenter = DistributedNotificationCenter.default(),
+                         current: @escaping () -> Seen = ScreenLockWatcher.systemState) -> ScreenLockWatcher {
+        let watcher = ScreenLockWatcher(workspace: workspace, distributed: distributed, current: current) { hidden in
+            hidden ? clock.suspend() : clock.resume()
+        }
+        if watcher.hidden {
+            log(hidden: true, "launch-hidden")
+            clock.suspend()
+        }
+        clock.changedWhileSuspended = { [weak watcher] in watcher?.recheck() }
+        return watcher
+    }
+
+    /// Reads the real state again; when it differs from what the notifications said, it wins.
+    func recheck() {
+        let real = current()
+        guard real != seen else { return }
+        let was = hidden
+        seen = real
+        guard hidden != was else { return }
+        Self.log(hidden: hidden, "recheck: a lock or sleep notification went missing")
+        onChange(hidden)
+    }
+
+    /// One line each time the island's clock stops or starts, with why: cubi.log can be read against the
+    /// times the screen was locked, slept or woke.
+    static func log(hidden: Bool, _ reason: String) {
+        CubiLog.write("screen: island clock \(hidden ? "stopped" : "resumed") (\(reason))")
+    }
+
+    private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ reason: String,
+                         _ change: @escaping @Sendable (inout Seen) -> Void) {
+        observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update(reason, change) }
+        })
+    }
+
+    private func update(_ reason: String, _ change: (inout Seen) -> Void) {
+        let was = hidden
+        change(&seen)
+        guard hidden != was else { return }
+        Self.log(hidden: hidden, reason)
+        onChange(hidden)
+    }
+
+    nonisolated static func systemState() -> Seen {
+        Seen(locked: (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false,
+             asleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0)
+    }
+}

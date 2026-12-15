@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var toolPanels: ToolPanels?
     private var ticker: PluginTicker?
     private var services: PluginServices?
+    private var screen: ScreenLockWatcher?
     private var showObserver: NSObjectProtocol?
     private let linePrompt = LinePrompt()
 
@@ -84,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let island = IslandController()
         self.island = island
+        // Locked or asleep: nothing on the island can be seen, so its robots stop ticking.
+        screen = ScreenLockWatcher.stopping(island.state.botClock)
         let coordinator = SessionCoordinator(island: island)
         self.coordinator = coordinator
         let toolPanels = ToolPanels(registry: coordinator.registry)

@@ -27,7 +27,7 @@ final class PluginServices {
         var reader = ServiceLineReader()
         var lines = ServiceRateLimit(count: ServiceProtocol.linesPerSecond, per: .seconds(1))
         var logs = ServiceRateLimit(count: ServiceProtocol.logsPerMinute, per: .seconds(60))
-        var problems = ServiceRateLimit(count: 5, per: .seconds(60))
+        var problems = ServiceRateLimit(count: PluginServices.problemsPerMinute, per: .seconds(60))
         var notices = ServiceRateLimit(count: 1, per: ServiceProtocol.noticeInterval)
         var tail = ServiceTail()
         var state: JSONValue?
@@ -63,16 +63,22 @@ final class PluginServices {
 
     /// What a service starts with (plus CUBI_BIN): Cubi's own environment in the app; a scratch HOME in tests.
     private let environment: [String: String]
+    /// How a service is made to answer for its own permissions: the system's in the app; nil in a test of what Cubi shows when it cannot.
+    private let disclaim: ServiceProcess.Disclaim?
+    /// Lines of log per service per minute about lines it got wrong (reference.md: 5).
+    nonisolated static let problemsPerMinute = 5
 
     init(registry: PluginRegistry, notice: @escaping ([String], String?) -> Void,
          present: @escaping (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?,
          restartDelay: @escaping (Duration) -> Duration = { $0 },
-         environment: [String: String] = ProcessInfo.processInfo.environment) {
+         environment: [String: String] = ProcessInfo.processInfo.environment,
+         disclaim: ServiceProcess.Disclaim? = ServiceProcess.systemDisclaim) {
         self.registry = registry
         self.notice = notice
         self.present = present
         self.restartDelay = restartDelay
         self.environment = environment
+        self.disclaim = disclaim
     }
 
     /// The services that should run, run; the others stop. Called on start, after a reload and when a switch changes.
@@ -136,7 +142,7 @@ final class PluginServices {
         let environment = environment.merging(["CUBI_BIN": ToolRunner.cubiBinary]) { _, ours in ours }
         do {
             entry.process = try ServiceProcess.start(
-                invocation, environment: environment,
+                invocation, environment: environment, disclaim: disclaim,
                 // The main queue runs these in the order they come (Tasks need not): chunks stay in
                 // order and the end comes after the last of them.
                 onStdout: { data in DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in self?.stdout(id, token, data) } } },

@@ -103,10 +103,10 @@ struct NewSessionView: View {
         directory.isEmpty || recent.contains(directory) ? recent : [directory] + recent
     }
 
-    /// The session it was opened from can only be continued in its own project (the same folder
-    /// however it is written: a trailing slash from 瀏覽… is not another one).
-    private var canContinueSession: Bool {
-        from.map { ($0.directory as NSString).standardizingPath == (directory as NSString).standardizingPath } ?? false
+    /// What the fields decide (NewSessionForm), asked afresh from them each time.
+    private var form: NewSessionForm {
+        NewSessionForm(directory: directory, prompt: prompt, continuing: continuing, terminal: terminal,
+                       from: from.map { (id: $0.id, directory: $0.directory) })
     }
 
     // The settings window's look (DashboardStyle): grey ground, a card per part. A role row goes first
@@ -138,11 +138,7 @@ struct NewSessionView: View {
             DashCard(title: "開啟方式", icon: "terminal") {
                 SettingRow(title: "接續") {
                     Picker("接續", selection: $continuing) {
-                        Text("新對話").tag(SessionLaunch.Resume.none)
-                        if let from, canContinueSession {
-                            Text("接續這個 session（\(from.name)）").tag(SessionLaunch.Resume.session(from.id))
-                        }
-                        Text("接續這個專案上次的對話（claude --continue）").tag(SessionLaunch.Resume.last)
+                        ForEach(form.resumeChoices, id: \.self) { Text(resumeTitle($0)).tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }
@@ -161,24 +157,30 @@ struct NewSessionView: View {
                 Button("開始") { start() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
-                    .disabled(directory.isEmpty)
+                    .disabled(!form.canStart)
             }
         }
         .padding(20)
         .background(Dash.background)
         .onChange(of: directory) {
             refused = nil
-            // Another project: that session is not there to continue.
-            if case .session = continuing, !canContinueSession { continuing = .none }
+            continuing = form.continuingAfterDirectoryChange
+        }
+    }
+
+    private func resumeTitle(_ resume: SessionLaunch.Resume) -> String {
+        switch resume {
+        case .none: "新對話"
+        case .session: "接續這個 session（\(from?.name ?? "")）"
+        case .last: "接續這個專案上次的對話（claude --continue）"
         }
     }
 
     private func start() {
-        if let refusal = DirectoryGuard.refusal(directory) {
-            refused = refusal.message
-            return
+        switch form.submit(guard: { DirectoryGuard.refusal($0) }, automatic: .automatic) {
+        case .failure(let refusal): refused = refusal.message
+        case .success(let request): onStart(request)
         }
-        onStart(LaunchRequest(directory: directory, prompt: prompt, resume: continuing, terminal: terminal ?? .automatic))
     }
 
     private func browse() {

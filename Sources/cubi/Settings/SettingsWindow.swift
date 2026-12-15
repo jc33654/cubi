@@ -41,6 +41,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                                 notificationsDenied: { await notifier.isDenied() }, ignored: ignored, timing: timing,
                                 focus: focus, calendar: calendar, openTool: openTool)
             .environment(\.pluginCatalog, .model(catalog))
+            .environment(\.roles, .model(RolesModel()))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                          backing: .buffered, defer: false)
@@ -71,7 +72,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     /// drawn off screen. Nothing is pressed; no Notifier (it would take over the notification centre).
     /// The 從 Cubi 安裝 block never asks GitHub here: an offline model, or `catalogSample`'s made-up rows
     /// in a window tall enough for all of them.
-    static func render(page: SettingsView.Page, dark: Bool, catalogSample: Bool = false, to url: URL) -> Bool {
+    static func render(page: SettingsView.Page, dark: Bool, catalogSample: Bool = false, rolesSample: RolesSample? = nil, to url: URL) -> Bool {
         let geometry = NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
                                      hasNotch: true, notchWidth: 190, notchHeight: 32)
         let island = IslandState(geometry: geometry)
@@ -83,6 +84,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                                 ignored: IgnoredDirectories(), timing: SleepTiming(), focus: FocusRecorder.preview(.sample()), calendar: SystemCalendar(),
                                 openTool: { _ in }, page: page)
             .environment(\.pluginCatalog, catalogSample ? .sample : .model(PluginCatalogModel(registry: registry, offline: true)))
+            .environment(\.roles, rolesSample.map(RolesSource.sample) ?? .model(RolesModel()))
         let size = catalogSample ? NSSize(width: Self.size.width, height: 2600) : Self.size
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

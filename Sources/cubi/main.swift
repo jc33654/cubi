@@ -129,17 +129,27 @@ if let i = at("--render-widget"), i + 3 < arguments.count {
 }
 
 // Offline picture of one settings section, this machine's settings, window off screen:
-//   --render-settings <claude|display|sleep|focus|calendar|plugins|scope> <out.png> [--dark] [--catalog-sample]
-//   (focus: made-up days, nothing saved; plugins never asks GitHub, --catalog-sample draws every 從 Cubi 安裝 state)
+//   --render-settings <claude|roles|display|sleep|focus|calendar|plugins|scope> <out.png> [--dark] [--catalog-sample]
+//                     [--roles-sample <empty|two|broken>]
+//   (focus: made-up days, nothing saved; plugins never asks GitHub, --catalog-sample draws every 從 Cubi 安裝 state;
+//   roles reads $HOME/.cubi/roles and writes nothing, --roles-sample draws made-up roles without any store)
 if let i = at("--render-settings"), i + 2 < arguments.count {
     guard let page = SettingsView.Page(rawValue: arguments[i + 1]) else {
         FileHandle.standardError.write(Data("cubi: pages are \(SettingsView.Page.allCases.map(\.rawValue).joined(separator: "|"))\n".utf8))
         exit(2)
     }
+    var rolesSample: RolesSample?
+    if let s = arguments.firstIndex(of: "--roles-sample") {
+        guard s + 1 < arguments.count, let sample = RolesSample(rawValue: arguments[s + 1]) else {
+            FileHandle.standardError.write(Data("cubi: --roles-sample is \(RolesSample.allCases.map(\.rawValue).joined(separator: "|"))\n".utf8))
+            exit(2)
+        }
+        rolesSample = sample
+    }
     let ok = MainActor.assumeIsolated {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        return SettingsWindow.render(page: page, dark: arguments.contains("--dark"),
-                                     catalogSample: arguments.contains("--catalog-sample"), to: URL(fileURLWithPath: arguments[i + 2]))
+        return SettingsWindow.render(page: page, dark: arguments.contains("--dark"), catalogSample: arguments.contains("--catalog-sample"),
+                                     rolesSample: rolesSample, to: URL(fileURLWithPath: arguments[i + 2]))
     }
     exit(ok ? 0 : 1)
 }

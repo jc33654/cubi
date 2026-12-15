@@ -4,11 +4,12 @@ import CubiKit
 /// The settings window: a sidebar of sections on the left, one section's cards on the right.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case claude, display, sleep, focus, calendar, plugins, scope
+        case claude, roles, display, sleep, focus, calendar, plugins, scope
         var id: String { rawValue }
         var title: String {
             switch self {
             case .claude: "Claude Code"
+            case .roles: "角色"
             case .display: "顯示"
             case .sleep: "睡眠"
             case .focus: "專注"
@@ -20,6 +21,7 @@ struct SettingsView: View {
         var icon: String {
             switch self {
             case .claude: "terminal"
+            case .roles: "person.2"
             case .display: "macwindow"
             case .sleep: "moon"
             case .focus: "timer"
@@ -130,6 +132,7 @@ struct SettingsView: View {
     private var content: some View {
         switch page {
         case .claude: ClaudeSection(hooks: hooks)
+        case .roles: RolesSection()
         case .display: DisplaySection(island: island, notifications: notifications, notificationsDenied: notificationsDenied)
         case .sleep: SleepSection(timing: timing)
         case .focus: FocusSection(focus: focus)

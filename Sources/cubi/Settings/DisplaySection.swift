@@ -7,6 +7,7 @@ struct DisplaySection: View {
     @Bindable var island: IslandState
     let notifications: Binding<Bool>
     let notificationsDenied: () async -> Bool
+    let appearance: Binding<AppearanceMode>
 
     @State private var soundsOn = Sounds.enabled
     @State private var notificationsOn: Bool
@@ -16,10 +17,12 @@ struct DisplaySection: View {
 
     // Starting values come in here, not in onAppear: setting them there would count as a change and
     // write back (and ask for notification permission again) on every visit to this page.
-    init(island: IslandState, notifications: Binding<Bool>, notificationsDenied: @escaping () async -> Bool) {
+    init(island: IslandState, notifications: Binding<Bool>, notificationsDenied: @escaping () async -> Bool,
+         appearance: Binding<AppearanceMode>) {
         self.island = island
         self.notifications = notifications
         self.notificationsDenied = notificationsDenied
+        self.appearance = appearance
         _notificationsOn = State(initialValue: notifications.wrappedValue)
     }
 
@@ -29,6 +32,15 @@ struct DisplaySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            DashCard(title: "外觀", icon: "circle.lefthalf.filled",
+                     help: "套用到設定、開新 session、插件面板、選單與對話框。島一直是暗色，不受影響。") {
+                SettingRow(title: "顯示模式") {
+                    Picker("", selection: reporting(appearance, settingChanged)) {
+                        ForEach(AppearanceMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.segmented).fixedSize()
+                }
+            }
             DashCard(title: "島", icon: "capsule") {
                 SettingRow(title: "保持顯示", help: "島不收回，休息時停在 compact") {
                     switchToggle(reporting($island.pinned, settingChanged))

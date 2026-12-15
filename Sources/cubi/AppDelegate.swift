@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func launch() {
+        CubiAppearance.apply()
         Self.makeHeartbeat(logFailure: true)
         RunLoop.main.add(Timer(timeInterval: 1, repeats: true) { _ in
             if utimes(Self.heartbeatPath, nil) != 0 { Self.makeHeartbeat(logFailure: false) }

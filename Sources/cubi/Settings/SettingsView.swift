@@ -38,6 +38,8 @@ struct SettingsView: View {
     /// 系統通知 on or off (the window passes the Notifier's; an offline render, a constant).
     let notifications: Binding<Bool>
     let notificationsDenied: () async -> Bool
+    /// 外觀 (the window passes Cubi's setting; an offline render, `.system`: it never reads the user's).
+    let appearance: Binding<AppearanceMode>
     let ignored: IgnoredDirectories
     @Bindable var timing: SleepTiming
     @Bindable var focus: FocusRecorder
@@ -133,7 +135,7 @@ struct SettingsView: View {
         switch page {
         case .claude: ClaudeSection(hooks: hooks)
         case .roles: RolesSection()
-        case .display: DisplaySection(island: island, notifications: notifications, notificationsDenied: notificationsDenied)
+        case .display: DisplaySection(island: island, notifications: notifications, notificationsDenied: notificationsDenied, appearance: appearance)
         case .sleep: SleepSection(timing: timing)
         case .focus: FocusSection(focus: focus)
         case .calendar: CalendarSection(calendar: calendar)

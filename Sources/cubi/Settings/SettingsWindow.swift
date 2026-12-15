@@ -38,7 +38,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let notifier = notifier
         let view = SettingsView(hooks: model, island: island, registry: registry,
                                 notifications: Binding(get: { notifier.enabled }, set: { notifier.enabled = $0 }),
-                                notificationsDenied: { await notifier.isDenied() }, ignored: ignored, timing: timing,
+                                notificationsDenied: { await notifier.isDenied() },
+                                appearance: Binding(get: { CubiAppearance.current }, set: { CubiAppearance.set($0) }), ignored: ignored, timing: timing,
                                 focus: focus, calendar: calendar, openTool: openTool)
             .environment(\.pluginCatalog, .model(catalog))
             .environment(\.roles, .model(RolesModel()))
@@ -80,7 +81,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let registry = PluginRegistry()
         let view = SettingsView(hooks: HookSetupModel(), island: island, registry: registry,
                                 notifications: .constant(UserDefaults.standard.bool(forKey: Notifier.enabledKey)),
-                                notificationsDenied: { false },
+                                notificationsDenied: { false }, appearance: .constant(.system),
                                 ignored: IgnoredDirectories(), timing: SleepTiming(), focus: FocusRecorder.preview(.sample()), calendar: SystemCalendar(),
                                 openTool: { _ in }, page: page)
             .environment(\.pluginCatalog, catalogSample ? .sample : .model(PluginCatalogModel(registry: registry, offline: true)))

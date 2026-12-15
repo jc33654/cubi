@@ -7,7 +7,16 @@ import Foundation
 // Inputs: the docs and the Swift files themselves.
 
 private let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-private let scanned = ["docs/plugins/install.md"]
+/// Every doc under docs/plugins that could point into the code: Markdown, the schema, bridge.d.ts.
+private func scanned() -> [String] {
+    let base = repo.appendingPathComponent("docs/plugins")
+    var found: [String] = []
+    let walk = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)
+    while let url = walk?.nextObject() as? URL {
+        if ["md", "json", "ts"].contains(url.pathExtension) { found.append("docs/plugins/" + url.path.dropFirst(base.path.count + 1)) }
+    }
+    return found.sorted()
+}
 
 /// Swift files a doc may point at, by path from the repo: Sources, Tests, scripts and Package.swift.
 private func swiftFiles() -> [String] {
@@ -46,11 +55,16 @@ private func problems(in doc: String, files: [String]) throws -> (problems: [Str
     /// A bare continuation in backticks: `:41` or `:41-47`.
     let bareLine = #/^:\d+(-\d+)?$/#
     let backticked = #/`([^`]+)`/#
+    /// A Swift file and symbol written outside backticks, which nothing above would look at.
+    let unquoted = #/[A-Za-z0-9_+]+\.swift#/#
     let text = try String(contentsOf: repo.appendingPathComponent(doc), encoding: .utf8)
     var problems: [String] = [], checked = 0
     for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
         let at = "\(doc):\(index + 1)"
         for match in line.matches(of: lineNumber) { problems.append("\(at): 行號引用 \(line[match.range])") }
+        for match in line.replacing(backticked, with: "``").matches(of: unquoted) {
+            problems.append("\(at): 引用沒有放在反引號裡 \(match.output)")
+        }
         for span in line.matches(of: backticked) {
             let inner = String(span.output.1)
             if inner.contains(bareLine) { problems.append("\(at): 只寫行號的接續引用 `\(inner)`"); continue }
@@ -86,9 +100,13 @@ private func problems(in doc: String, files: [String]) throws -> (problems: [Str
 @Test func theDocsPointIntoTheCodeByFileAndSymbolNeverByLine() throws {
     let files = swiftFiles()
     #expect(files.count > 50)
-    for doc in scanned {
+    let docs = scanned()
+    #expect(docs.contains("docs/plugins/reference.md") && docs.contains("docs/plugins/install.md"))
+    for doc in docs {
         let (found, checked) = try problems(in: doc, files: files)
-        #expect(checked > 0, "\(doc) 裡沒有任何引用：掃描範圍或格式寫錯了")
+        if doc.hasSuffix("/reference.md") || doc.hasSuffix("/install.md") {
+            #expect(checked > 0, "\(doc) 裡沒有任何引用：掃描範圍或格式寫錯了")
+        }
         for problem in found { Issue.record(Comment(rawValue: problem)) }
     }
 }

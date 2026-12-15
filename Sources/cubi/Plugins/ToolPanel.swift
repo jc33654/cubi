@@ -50,10 +50,16 @@ final class ToolPanel: NSObject, NSWindowDelegate, WKNavigationDelegate {
         bridge = ToolBridge(isEnabled: isEnabled, services: services)
     }
 
-    /// `event.detail` is the state; JSON is a JavaScript expression, so it goes in as it is.
+    /// What hands an open panel its service's new `state`: a `cubiservicestate` event whose `detail` is the
+    /// state (JSON is a JavaScript expression, so it goes in as it is); nil when it cannot be encoded.
+    nonisolated static func serviceStateScript(_ state: JSONValue) -> String? {
+        guard let data = try? JSONEncoder().encode(state), let json = String(data: data, encoding: .utf8) else { return nil }
+        return "window.dispatchEvent(new CustomEvent('cubiservicestate', {detail: \(json)}));"
+    }
+
     func dispatchServiceState(_ state: JSONValue) {
-        guard let web, let data = try? JSONEncoder().encode(state), let json = String(data: data, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('cubiservicestate', {detail: \(json)}));")
+        guard let web, let script = Self.serviceStateScript(state) else { return }
+        web.evaluateJavaScript(script)
     }
 
     func show(_ tool: ToolPlugin, session: PluginIO.SessionInput?, offscreen: Bool = false, appearance: NSAppearance? = nil) {

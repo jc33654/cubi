@@ -2,6 +2,7 @@
 // the settings panel, both created by hand.
 
 import AppKit
+import SwiftUI
 import CubiKit
 
 let arguments = CommandLine.arguments
@@ -55,8 +56,17 @@ if let i = at("--probe-ghostty"), i + 2 < arguments.count {
 
 // Offline preview of the island for layout work:
 //   --render-island <hidden|compact|expanded|detail|approval|question|question-long|usage|usage-compact|focus-miss|focus-miss-named|focus-miss-untitled|focus-miss-detail|diff|focus|focus-12|focus-expanded|focus-nousage|floating|…-gear (any of them with 12 專注獎勵)|floating-approval|service-notice[-test|-long][-floating] (CUBI_RENDER_TITLE)|service-overlay-<knock|zap|shake|face>[-loud|-sticky] (CUBI_RENDER_FROM, _MESSAGE, _COLOR, _SECONDS, _T, _REDUCE)|companion-<idle|knock|zap|shake|face> (design; _T, _REDUCE, _COLOR)> <botState> <out.png>
+//   [--color-scheme light|dark]: as a light or a dark panel would hand it to SwiftUI (no option: no override)
 if let i = at("--render-island"), i + 3 < arguments.count {
-    let ok = IconRenderer.renderIsland(mode: arguments[i + 1], botState: arguments[i + 2], to: arguments[i + 3])
+    var scheme: ColorScheme?
+    if let s = arguments.firstIndex(of: "--color-scheme") {
+        guard s + 1 < arguments.count, let asked = ["light": ColorScheme.light, "dark": .dark][arguments[s + 1]] else {
+            FileHandle.standardError.write(Data("cubi: --color-scheme is light|dark\n".utf8))
+            exit(2)
+        }
+        scheme = asked
+    }
+    let ok = IconRenderer.renderIsland(mode: arguments[i + 1], botState: arguments[i + 2], to: arguments[i + 3], colorScheme: scheme)
     exit(ok ? 0 : 1)
 }
 

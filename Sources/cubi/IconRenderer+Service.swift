@@ -11,7 +11,7 @@ extension IconRenderer {
     /// still (the loud one a second in, faded in).
     /// `-sticky`: the card with 確認, not fading (not with `-loud`).
     @MainActor
-    static func renderServiceOverlay(effect asked: String, to path: String) -> Bool {
+    static func renderServiceOverlay(effect asked: String, to path: String, colorScheme: ColorScheme? = nil) -> Bool {
         let env = ProcessInfo.processInfo.environment
         let sticky = asked.hasSuffix("-sticky")
         let unstuck = sticky ? String(asked.dropLast("-sticky".count)) : asked
@@ -41,7 +41,7 @@ extension IconRenderer {
             let view = ServiceLoudView(request: request, plugin: "LAN Nudge", screen: screen, reduceMotion: reduce, frozenAt: moment ?? 1)
                 .frame(width: screen.width, height: screen.height)
                 .background(desktop(env["CUBI_RENDER_BG"]))
-            return writePNG(ImageRenderer(content: view), scale: 1, to: path)
+            return writePNG(ImageRenderer(content: scheme(view, colorScheme)), scale: 1, to: path)
         }
         // The panel at the screen's bottom-right corner, as it sits, on a stretch of desktop.
         let view = ServiceOverlayView(request: request, plugin: "LAN Nudge", reduceMotion: reduce, frozenAt: moment ?? 0,
@@ -50,7 +50,7 @@ extension IconRenderer {
             .padding(.leading, 120)
             .padding(.top, 40)
             .background(desktop(env["CUBI_RENDER_BG"]))
-        return writePNG(ImageRenderer(content: view), scale: 2, to: path)
+        return writePNG(ImageRenderer(content: scheme(view, colorScheme)), scale: 2, to: path)
     }
 
     /// Design (75d): Cubi Cat as a `companion` would draw it, `idle` or taking `knock`, `zap`, `shake`,
@@ -58,7 +58,7 @@ extension IconRenderer {
     /// second into the face), CUBI_RENDER_REDUCE=1, CUBI_RENDER_COLOR (default yellow),
     /// CUBI_RENDER_BG.
     @MainActor
-    static func renderCompanion(_ effect: String, to path: String) -> Bool {
+    static func renderCompanion(_ effect: String, to path: String, colorScheme: ColorScheme? = nil) -> Bool {
         let env = ProcessInfo.processInfo.environment
         guard effect == "idle" || ServiceProtocol.effects.contains(effect) || effect == "face" else {
             FileHandle.standardError.write(Data("cubi: unknown companion pose \(effect)\n".utf8))
@@ -86,7 +86,7 @@ extension IconRenderer {
         .padding(.bottom, 20)
         .rainbow(rainbow, pose: pose)
         .background(desktop(env["CUBI_RENDER_BG"]))
-        return writePNG(ImageRenderer(content: view), scale: 2, to: path)
+        return writePNG(ImageRenderer(content: scheme(view, colorScheme)), scale: 2, to: path)
     }
 
     /// CUBI_RENDER_BG: what the frameless overlay is seen on. white, black, noise (bright confetti) or

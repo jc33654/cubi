@@ -37,13 +37,16 @@ enum IconRenderer {
     }
 
     /// The island as the panel would show it, over a mid-grey background, at 2× for inspection.
+    /// `colorScheme`: as a light or a dark panel would give it to SwiftUI; nil: no override (as always).
     @MainActor
-    static func renderIsland(mode asked: String, botState: String, to path: String) -> Bool {
+    static func renderIsland(mode asked: String, botState: String, to path: String, colorScheme: ColorScheme? = nil) -> Bool {
         // `<mode>-gear`: the same, with 12 專注獎勵 on the wing (what must give way to what).
         let gear = asked.hasSuffix("-gear")
         let mode = gear ? String(asked.dropLast(5)) : asked
-        if mode.hasPrefix("service-overlay-") { return renderServiceOverlay(effect: String(mode.dropFirst("service-overlay-".count)), to: path) }
-        if mode.hasPrefix("companion-") { return renderCompanion(String(mode.dropFirst("companion-".count)), to: path) }
+        if mode.hasPrefix("service-overlay-") {
+            return renderServiceOverlay(effect: String(mode.dropFirst("service-overlay-".count)), to: path, colorScheme: colorScheme)
+        }
+        if mode.hasPrefix("companion-") { return renderCompanion(String(mode.dropFirst("companion-".count)), to: path, colorScheme: colorScheme) }
         let geometry = NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
                                      hasNotch: true, notchWidth: 190, notchHeight: 32)
         let state = IslandState(geometry: geometry)
@@ -204,7 +207,13 @@ enum IconRenderer {
         .frame(width: IslandPanel.size.width, height: mode == "question-long" ? IslandPanel.size.height : mode == "detail" || mode == "expanded" ? 420 : 220, alignment: .top)
         .background(Color(white: 0.35))
         .environment(\.drawsScrollContentFlat, true)
-        return writePNG(ImageRenderer(content: view), scale: 2, to: path)
+        return writePNG(ImageRenderer(content: scheme(view, colorScheme)), scale: 2, to: path)
+    }
+
+    /// The one place a render's light or dark is set (`--color-scheme`): what a panel of that
+    /// appearance hands SwiftUI. nil leaves the view's own (no override).
+    static func scheme<V: View>(_ view: V, _ scheme: ColorScheme?) -> some View {
+        view.transformEnvironment(\.colorScheme) { if let scheme { $0 = scheme } }
     }
 
     @MainActor

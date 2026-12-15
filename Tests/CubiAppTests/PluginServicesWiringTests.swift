@@ -36,8 +36,6 @@ final class ServiceRig {
         folder = root.appendingPathComponent("plugins/\(id)")
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try fm.createDirectory(at: root.appendingPathComponent("home"), withIntermediateDirectories: true)
-        // cubi.log goes under the HOME the tests run with (CubiPaths.home); it only appends where the folder is.
-        try fm.createDirectory(atPath: (CubiLog.path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         logStart = (try? fm.attributesOfItem(atPath: CubiLog.path))?[.size] as? UInt64 ?? 0
         try Data("<!doctype html>".utf8).write(to: folder.appendingPathComponent("index.html"))
         let sh = folder.appendingPathComponent("svc.sh")
@@ -105,6 +103,14 @@ let keepStdin = #"while IFS= read -r l; do printf '%s\n' "$l" >> in.$$; done"#
 @MainActor
 @Suite(.serialized)
 struct PluginServicesWiringTests {
+    /// A test run logs to a file of its own in the temporary folder, never to any ~/Library/Logs/cubi.log,
+    /// whether or not HOME was changed (12-14: a run without a scratch HOME wrote 446 lines into the real one).
+    @Test func aTestRunNeverWritesTheRealLog() {
+        #expect(CubiLog.path.hasPrefix(FileManager.default.temporaryDirectory.path))
+        #expect(!CubiLog.path.contains("/Library/Logs/"))
+        #expect(CubiLog.path.hasSuffix("cubi-tests-\(getpid()).log"))
+    }
+
     @Test func helloIsTheFirstLineAndTheServiceHasCubiBin() async throws {
         let r = try ServiceRig("wire-hello", events: ["log"], script: "printenv CUBI_BIN > bin\n" + keepStdin)
         defer { r.cleanUp() }

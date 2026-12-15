@@ -2,7 +2,16 @@ import Foundation
 
 /// Appends to ~/Library/Logs/cubi.log (and NSLog). Cheap enough for per-event lines; never for per-frame.
 enum CubiLog {
-    static let path = CubiPaths.home.path + "/Library/Logs/cubi.log"
+    /// ~/Library/Logs/cubi.log. In a test run (the process is a test runner: `swiftpm-testing-helper` under
+    /// `swift test`, `xctest` under Xcode; never cubi, whatever arguments cubi is given) a log of that run's
+    /// own in the temporary folder: no test writes the real one, whatever HOME it was run with, and what a
+    /// test reads there is its own.
+    static let path: String = {
+        if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName) {
+            return FileManager.default.temporaryDirectory.appendingPathComponent("cubi-tests-\(getpid()).log").path
+        }
+        return CubiPaths.home.path + "/Library/Logs/cubi.log"
+    }()
     private static let queue = DispatchQueue(label: "cc.dotdot.cubi.log")
     private static let formatter: DateFormatter = {
         let f = DateFormatter()

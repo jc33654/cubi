@@ -37,6 +37,14 @@ struct SessionDetailView: View {
                 } else if let current {
                     row("目前目錄", SessionDetail.home(current), mono: true)
                 }
+                if let role = RoleStatus.line(roleName: state.looks.roleLook(for: bot.id)?.name, problem: state.roleProblem(for: bot.id)) {
+                    GridRow {
+                        label("角色")
+                        Text(role.text).font(.system(size: 11)).foregroundStyle(role.problem ? Color.yellow : .white.opacity(0.85))
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(role.help ?? "")
+                    }
+                }
                 if let m = bot.stats.modelDisplayName ?? bot.modelName {
                     row("模型", [m, bot.stats.effort.map { "effort \($0)" }, bot.stats.version.map { "Claude Code \($0)" }].compactMap { $0 }.joined(separator: " · "))
                 }

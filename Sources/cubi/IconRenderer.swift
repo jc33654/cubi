@@ -198,6 +198,7 @@ enum IconRenderer {
             state.bots.append(bot)
         }
         if CommandLine.arguments.contains("--role-looks") { applyRoleLooksSample(to: state) }
+        if let i = CommandLine.arguments.firstIndex(of: "--role-problems"), !applyRoleProblemsSample(CommandLine.arguments.dropFirst(i + 1).first, to: state) { return false }
         let view = Group {
             if floatingShell {
                 FloatingRootView(state: state, onTap: {}, onDrag: { _ in })

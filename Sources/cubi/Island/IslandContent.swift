@@ -75,6 +75,7 @@ struct IslandContent: View {
                     let dragging = state.draggingBot == bot.id
                     BotFace(bot: bot, clock: state.botClock, paused: state.mode == .hidden)
                         .frame(width: botSize, height: botSize)
+                        .overlay(alignment: .bottomLeading) { if state.roleProblem(for: bot.id) != nil { RoleProblemMark(size: botSize) } }
                         .contentShape(Rectangle())
                         .onTapGesture { state.onFocus(bot.id) }
                         .contextMenu { BotContextMenu(bot: bot, state: state) }

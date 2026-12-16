@@ -31,4 +31,36 @@ extension IconRenderer {
         state.setShape(.square, for: "beta")   // 方塊
         state.setAutoColor(for: "beta")        // 自動
     }
+
+    /// `--role-problems <kind>`: alpha (blue) opened in `reviewer`, and what it came back with: `missing`
+    /// none, `different` writer, `unknown` a role id no role has, `carried` its own (a look, no problem).
+    /// Beta, coloured yellow through the right-click menu's call, came back with none (not for `carried`).
+    /// Each launch goes the app's way: recorded, its SessionStart matched, settled when its time is up,
+    /// and marked through RoleStatus and the island's own setter (SessionCoordinator.settleRoles).
+    @MainActor
+    static func applyRoleProblemsSample(_ kind: String?, to state: IslandState) -> Bool {
+        let came: [String: String?]
+        switch kind {
+        case "missing": came = ["alpha": nil, "beta": nil]
+        case "different": came = ["alpha": "writer", "beta": nil]
+        case "unknown": came = ["alpha": "gone", "beta": nil]
+        case "carried": came = ["alpha": "reviewer"]
+        default:
+            FileHandle.standardError.write(Data("cubi: --role-problems takes missing, different, unknown or carried\n".utf8))
+            return false
+        }
+        state.seedLooks(BotLooks())
+        state.setColorIndex(7, for: "beta")   // the palette's yellow
+        var expectations = RoleExpectations()
+        for (id, role) in came.sorted(by: { $0.key < $1.key }) {
+            expectations.record(.init(directory: "/sample/\(id)", roleID: "reviewer", roleName: "審查員", resuming: nil, at: 0))
+            let verdict = expectations.match(sessionID: id, directory: "/sample/\(id)", source: "startup", isNew: true, roleID: role, at: 1)
+            if case .carried = verdict, let card = sampleRoles.first(where: { $0.id == role }) { state.adoptRole(card, for: id) }
+        }
+        for settled in expectations.expire(now: RoleExpectations.timeout + 1) {
+            guard let (sessionID, problem) = RoleStatus.problem(for: settled, roles: .roles(sampleRoles)) else { continue }
+            state.setRoleProblem(problem, for: sessionID)
+        }
+        return true
+    }
 }

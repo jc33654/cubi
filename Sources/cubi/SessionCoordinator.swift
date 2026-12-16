@@ -17,14 +17,14 @@ final class SessionCoordinator {
     private var ignoredLogged: Set<String> = []
     private var server: HookServer?
     private var sleepTimer: Timer?
-    private var watchTimer: Timer?
-    private(set) var lastUsage: StatuslineInfo?
+    var watchTimer: Timer?   // not private only because SessionCoordinator is split across files: use it from its extensions, nowhere else
+    var lastUsage: StatuslineInfo?   // not private only because SessionCoordinator is split across files: use it from its extensions, nowhere else
     /// Oldest first. At most one per session: Claude Code waits on each.
     var pending: [PendingRequest] = []
-    private var watchers: [UUID: TranscriptWatcher] = [:]
+    var watchers: [UUID: TranscriptWatcher] = [:]   // not private only because SessionCoordinator is split across files: use it from its extensions, nowhere else
     /// Sessions whose question the user sent back to the terminal, with when. The permission-flow
     /// copy of the same question that follows must not open a new card.
-    private var deferredQuestions: [String: Date] = [:]
+    var deferredQuestions: [String: Date] = [:]   // not private only because SessionCoordinator is split across files: use it from its extensions, nowhere else
     private static let deferGrace: TimeInterval = 60
 
     init(island: IslandController) {
@@ -87,7 +87,7 @@ final class SessionCoordinator {
         return "event=\(event.eventNumber) type=\(event.type.rawValue) clicks=\(event.clickCount)"
     }
 
-    private static let usageKey = "lastUsage"
+    static let usageKey = "lastUsage"   // not private only because SessionCoordinator is split across files: use it from its extensions, nowhere else
 
     /// What was last written to UserDefaults, so sync() only writes on change.
     var persistedDismissed: Set<String>?
@@ -273,149 +273,11 @@ final class SessionCoordinator {
         sync()
     }
 
-    private func withdraw(sessionID: String, outcome: SessionStore.PendingOutcome) {
+    func withdraw(sessionID: String, outcome: SessionStore.PendingOutcome) {   // not private only because SessionCoordinator is split across files: use it from its extensions, nowhere else
         guard let i = pending.firstIndex(where: { $0.sessionID == sessionID }) else { return }
         let request = pending.remove(at: i)
         watchers.removeValue(forKey: request.id)
         request.connection.close()
         store.resolvePending(sessionID, outcome: outcome)
-    }
-
-    // MARK: - Transcript watching (terminal decisions that do not cancel the hook)
-
-    private func startWatchingIfNeeded() {
-        guard watchTimer == nil, !watchers.isEmpty else { return }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pollTranscripts() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        watchTimer = timer
-    }
-
-    private func pollTranscripts() {
-        var settled: [String] = []
-        for request in pending {
-            guard var w = watchers[request.id] else { continue }
-            if w.settled(toolUseID: request.toolUseID) { settled.append(request.sessionID) } else { watchers[request.id] = w }
-        }
-        for id in settled {
-            CubiLog.write("transcript moved on: session=\(id.prefix(8))")
-            withdraw(sessionID: id, outcome: .handledElsewhere)
-        }
-        if !settled.isEmpty { sync() }
-        if watchers.isEmpty {
-            watchTimer?.invalidate()
-            watchTimer = nil
-        }
-    }
-
-    // MARK: - Decisions from the island
-
-    private func decide(_ id: UUID, _ decision: Decision) {
-        guard let i = pending.firstIndex(where: { $0.id == id }) else { return }
-        let request = pending.remove(at: i)
-        watchers.removeValue(forKey: request.id)
-        let outcome: SessionStore.PendingOutcome
-        let canonical: CanonicalReply?
-        switch decision {
-        case .allow: canonical = .allow
-        case .always: canonical = .always
-        case .deny: canonical = .deny(message: "Denied from Cubi")
-        case .answers(let a): canonical = .answers(a)
-        case .deferToTerminal: canonical = nil
-        }
-        if let canonical, let plugin = registry.plugin(for: request.agent),
-           let line = plugin.reply(canonical, for: request.context) {
-            request.connection.reply(line)
-            switch canonical {
-            case .allow, .always: outcome = .allowed
-            case .deny: outcome = .denied
-            case .answers: outcome = .answered
-            }
-        } else {
-            if canonical == nil {
-                CubiLog.write("deferred to terminal: session=\(request.sessionID.prefix(8))")
-                // Only a PreToolUse question is followed by a PermissionRequest for the same
-                // tool, which must then be left to the terminal as well.
-                if case .question(_, _, .preToolUse) = request.kind { deferredQuestions[request.sessionID] = Date() }
-            } else {
-                CubiLog.write("plugin \(request.agent) has no reply for \(decision); leaving it to the agent")
-            }
-            request.connection.close()
-            outcome = .handledElsewhere
-        }
-        CubiLog.write("decided \(outcome): session=\(request.sessionID.prefix(8))")
-        store.resolvePending(request.sessionID, outcome: outcome)
-        sync()
-        switch outcome {
-        case .allowed: Sounds.play(.allow)
-        case .denied: Sounds.play(.deny)
-        case .answered: Sounds.play(.answer)
-        case .handledElsewhere: break
-        }
-    }
-
-    // MARK: - Effects and timers
-
-    private func run(_ effects: [StoreEffect]) {
-        for effect in effects {
-            switch effect {
-            case .revertToIdle(let id, let after):
-                DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
-                    MainActor.assumeIsolated {
-                        self?.store.revertToIdle(id)
-                        self?.sync()
-                    }
-                }
-            case .removeLater(let id, let after):
-                DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self, let info = self.store.sessions[id], info.ended else { return }
-                        self.withdraw(sessionID: id, outcome: .handledElsewhere)
-                        self.retireForPlugins(info)
-                        self.store.forget(id)
-                        self.sync()
-                    }
-                }
-            case .notify(let session, let title, let body):
-                notifier.notify(title: title, body: body, thread: session)
-            case .usage(let info):
-                // The cost moves every tick; only a rate-limit window is worth a log line and a save.
-                if SessionStore.windowsChanged(from: lastUsage, to: info) {
-                    CubiLog.write("usage 5h=\(info.fiveHour.map { "\(Int($0.usedPercent))%" } ?? "nil") 7d=\(info.sevenDay.map { "\(Int($0.usedPercent))%" } ?? "nil") ctx=\(info.contextPercent.map { "\(Int($0))%" } ?? "nil") name=\(info.sessionName ?? "-")")
-                    if let data = try? JSONEncoder().encode(info) { UserDefaults.standard.set(data, forKey: Self.usageKey) }
-                }
-                lastUsage = info
-            }
-        }
-    }
-
-    private func tick() {
-        store.tick(now: Date().timeIntervalSinceReferenceDate)
-        focus.record(Array(store.sessions.values))
-        applyRegistryNames()
-        sync()
-    }
-
-    /// Names from Claude Code's own session registry: a rename only reaches the hooks with the
-    /// next status line, the registry has it at once. When a session first shows up, then once a
-    /// minute, for every Claude Code session (other agents have no entry there).
-    func applyRegistryNames(only sessionID: String? = nil) {
-        let candidates = store.sessions.values.filter { $0.agent == ClaudeCodePlugin.agentID && (sessionID == nil || $0.id == sessionID) }
-        guard !candidates.isEmpty else { return }
-        let registry = ClaudeSessionRegistry.entries(in: ClaudeSessionRegistry.directory(home: CubiPaths.home.path))
-        for info in candidates {
-            // Only a name the user typed (/rename). Claude Code's own derived names (`proj-32`)
-            // would replace the status line's better name and match no tab title.
-            guard let name = ClaudeSessionRegistry.entry(for: info.id, in: registry)?.userName, name != info.name else { continue }
-            store.setName(name, for: info.id)
-            CubiLog.write("name session=\(info.id.prefix(8)) \(info.name) → \(name) (registry)")
-        }
-    }
-
-    private func applyTiming() {
-        store.sleepAfter = timing.sleepAfter
-        store.restAfter = timing.restAfter
-        CubiLog.write("timing sleepAfter=\(timing.sleepMinutes)m restAfter=\(SleepTiming.restLabel(timing.restHours))")
     }
 }

@@ -103,7 +103,7 @@ final class SessionCoordinator {
         switch intent {
         case .dialog(let id):
             let info = id.flatMap { store.sessions[$0] }
-            let from = info.flatMap { i in i.projectDirectory.map { NewSessionWindow.From(id: i.id, name: i.name, directory: $0) } }
+            let from = info.flatMap { i in i.projectDirectory.map { NewSessionWindow.From(id: i.id, name: i.name, directory: $0, roleID: i.client.roleID) } }
             newSessionWindow?.show(directory: info?.projectDirectory, terminal: info.flatMap(TerminalFocus.kind), from: from)
         }
     }

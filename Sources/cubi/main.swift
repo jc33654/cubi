@@ -165,7 +165,7 @@ if let i = at("--render-settings"), i + 2 < arguments.count {
 }
 
 // Offline picture of the 開新 session dialog, window off screen and never in front:
-//   --render-new-session <out.png> [--dark] [--empty | --refused]
+//   --render-new-session <out.png> [--dark] [--empty | --refused] [--roles none|unselected|selected|continuing|last|none-continuing|none-last]
 //   (made-up folders under $HOME, never the real recent projects; --empty: none at all;
 //   --refused: / chosen and turned down, as after pressing 開始)
 if let i = at("--render-new-session"), i + 1 < arguments.count {

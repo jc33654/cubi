@@ -56,7 +56,7 @@ if let i = at("--probe-ghostty"), i + 2 < arguments.count {
 
 // Offline preview of the island for layout work:
 //   --render-island <hidden|compact|expanded|detail|approval|question|question-long|usage|usage-compact|focus-miss|focus-miss-named|focus-miss-untitled|focus-miss-detail|diff|focus|focus-12|focus-expanded|focus-nousage|floating|…-gear (any of them with 12 專注獎勵)|floating-approval|service-notice[-test|-long][-floating] (CUBI_RENDER_TITLE)|service-overlay-<knock|zap|shake|face>[-loud|-sticky] (CUBI_RENDER_FROM, _MESSAGE, _COLOR, _SECONDS, _T, _REDUCE)|companion-<idle|knock|zap|shake|face> (design; _T, _REDUCE, _COLOR)> <botState> <out.png>
-//   [--color-scheme light|dark]: as a light or a dark panel would hand it to SwiftUI (no option: no override)
+//   [--color-scheme light|dark]: as a light or a dark panel would hand it to SwiftUI (no option: no override); [--role-looks]: sessions in made-up roles
 if let i = at("--render-island"), i + 3 < arguments.count {
     var scheme: ColorScheme?
     if let s = arguments.firstIndex(of: "--color-scheme") {

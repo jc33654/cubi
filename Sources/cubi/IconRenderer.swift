@@ -197,6 +197,7 @@ enum IconRenderer {
             bot.withModel { $0.update(dt: 0.3, random: { 0.5 }) }
             state.bots.append(bot)
         }
+        if CommandLine.arguments.contains("--role-looks") { applyRoleLooksSample(to: state) }
         let view = Group {
             if floatingShell {
                 FloatingRootView(state: state, onTap: {}, onDrag: { _ in })

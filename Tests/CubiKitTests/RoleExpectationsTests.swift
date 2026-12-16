@@ -17,11 +17,14 @@ private func expecting(_ directory: String = "/Users/me/p", _ roleID: String = "
 }
 
 @Test func aNewSessionWithoutItsRoleOrWithAnother() {
+    // C5b: a candidate at once; MISSING or DIFFERENT only when the time is up with it the only one.
     var e = expecting()
-    #expect(e.match(sessionID: "s1", directory: "/Users/me/p", source: "startup", isNew: true, roleID: nil, at: 103) == .missing(expected: "reviewer"))
+    #expect(e.match(sessionID: "s1", directory: "/Users/me/p", source: "startup", isNew: true, roleID: nil, at: 103) == .candidate(expected: "reviewer", got: nil))
+    #expect(e.expire(now: 161).map(\.verdict) == [.missing(expected: "reviewer")])
     e = expecting()
     #expect(e.match(sessionID: "s1", directory: "/Users/me/p", source: "startup", isNew: true, roleID: "writer", at: 103)
-            == .different(expected: "reviewer", got: "writer"))
+            == .candidate(expected: "reviewer", got: "writer"))
+    #expect(e.expire(now: 161).map(\.verdict) == [.different(expected: "reviewer", got: "writer")])
 }
 
 @Test func aValueThatIsNotARoleIdIsMissing() throws {
@@ -30,7 +33,8 @@ private func expecting(_ directory: String = "/Users/me/p", _ roleID: String = "
     let client = try HookEnvelope.parse(Data(line.utf8)).client
     #expect(client.role != nil)   // there, but no id: `role != nil` would say it has one
     var e = expecting()
-    #expect(e.match(sessionID: "s1", directory: "/Users/me/p", source: "startup", isNew: true, roleID: client.roleID, at: 103) == .missing(expected: "reviewer"))
+    #expect(e.match(sessionID: "s1", directory: "/Users/me/p", source: "startup", isNew: true, roleID: client.roleID, at: 103) == .candidate(expected: "reviewer", got: nil))
+    #expect(e.expire(now: 161).map(\.verdict) == [.missing(expected: "reviewer")])
 }
 
 @Test func theSameFolderHoweverItIsWritten() {
@@ -65,7 +69,9 @@ private func expecting(_ directory: String = "/Users/me/p", _ roleID: String = "
     #expect(e.match(sessionID: "s0", directory: "/Users/me/p", source: "resume", isNew: false, roleID: "reviewer", at: 102) == .carried("reviewer"))
     // claude may continue it as a copy, under a new id.
     e = expecting(resuming: "s0")
-    #expect(e.match(sessionID: "copy", directory: "/Users/me/p", source: "resume", isNew: true, roleID: nil, at: 102) == .missing(expected: "reviewer"))
+    #expect(e.match(sessionID: "copy", directory: "/Users/me/p", source: "resume", isNew: true, roleID: nil, at: 102) == .candidate(expected: "reviewer", got: nil))
+    let settled = e.expire(now: 161)
+    #expect(settled.map(\.verdict) == [.missing(expected: "reviewer")] && settled.map(\.sessionID) == ["copy"])
 }
 
 @Test func tooLateOrBeforeTheLaunchIsNotIt() {
@@ -88,7 +94,9 @@ private func expecting(_ directory: String = "/Users/me/p", _ roleID: String = "
     e.record(.init(directory: "/p", roleID: "late", resuming: nil, at: 100))
     e.record(.init(directory: "/q", roleID: "fresh", resuming: nil, at: 150))
     #expect(e.expire(now: 100 + RoleExpectations.timeout).isEmpty)
-    #expect(e.expire(now: 161).map(\.roleID) == ["late"])
+    let late = e.expire(now: 161)
+    #expect(late.map(\.expectation.roleID) == ["late"])
+    #expect(late.map(\.verdict) == [.notStarted(expected: "late")])
     #expect(e.expire(now: 161).isEmpty)
     #expect(e.waiting.map(\.roleID) == ["fresh"])
 }
@@ -105,4 +113,69 @@ private func expecting(_ directory: String = "/Users/me/p", _ roleID: String = "
     #expect(RoleExpectations.Verdict.carried("r").logText == "carried r")
     #expect(RoleExpectations.Verdict.missing(expected: "r").logText == "MISSING expected r")
     #expect(RoleExpectations.Verdict.different(expected: "r", got: "w").logText == "DIFFERENT expected r got w")
+    #expect(RoleExpectations.Verdict.candidate(expected: "r", got: nil).logText == "candidate for r (came with none), waiting")
+    #expect(RoleExpectations.Verdict.several(expected: "r", count: 2).logText == "not known: 2 sessions without r")
+    #expect(RoleExpectations.Verdict.notStarted(expected: "r").logText == "no session started for r")
+}
+
+// MARK: - C5b: better no mark than a wrong one
+
+@Test func aSessionWithoutTheRoleThenTheLaunchItselfMarksNothing() {
+    // claude typed in another tab of the folder came first: a candidate; then Cubi's own, with the role.
+    var e = expecting()
+    #expect(e.match(sessionID: "typed", directory: "/Users/me/p", source: "startup", isNew: true, roleID: nil, at: 101) == .candidate(expected: "reviewer", got: nil))
+    #expect(e.match(sessionID: "cubi", directory: "/Users/me/p", source: "startup", isNew: true, roleID: "reviewer", at: 103) == .carried("reviewer"))
+    #expect(e.waiting.isEmpty)
+    #expect(e.expire(now: 161).isEmpty)   // nothing left to settle: the candidate went with it
+}
+
+@Test func twoSessionsWithoutTheRoleAreNotKnown() {
+    var e = expecting()
+    _ = e.match(sessionID: "a", directory: "/Users/me/p", source: "startup", isNew: true, roleID: nil, at: 101)
+    _ = e.match(sessionID: "b", directory: "/Users/me/p", source: "startup", isNew: true, roleID: nil, at: 102)
+    _ = e.match(sessionID: "b", directory: "/Users/me/p", source: "startup", isNew: true, roleID: nil, at: 102)   // counted once
+    let settled = e.expire(now: 161)
+    #expect(settled.map(\.verdict) == [.several(expected: "reviewer", count: 2)])
+    #expect(settled.map(\.sessionID) == [nil])
+}
+
+@Test func theRoleSettlesOnlyItsOwnLaunch() {
+    var e = RoleExpectations()
+    e.record(.init(directory: "/p", roleID: "reviewer", resuming: nil, at: 100))
+    e.record(.init(directory: "/q", roleID: "reviewer", resuming: nil, at: 100))
+    _ = e.match(sessionID: "p-typed", directory: "/p", source: "startup", isNew: true, roleID: nil, at: 101)
+    // Another folder's launch carried: /p's launch and its candidate are untouched.
+    #expect(e.match(sessionID: "q", directory: "/q", source: "startup", isNew: true, roleID: "reviewer", at: 102) == .carried("reviewer"))
+    #expect(e.waiting.map(\.directory) == ["/p"])
+    #expect(e.waiting.first?.candidates == [.init(sessionID: "p-typed", roleID: nil)])
+    // The same folder, another role's launch: carrying `writer` leaves `reviewer`'s candidate.
+    var f = RoleExpectations()
+    f.record(.init(directory: "/p", roleID: "reviewer", resuming: nil, at: 100))
+    f.record(.init(directory: "/p", roleID: "writer", resuming: nil, at: 100))
+    _ = f.match(sessionID: "typed", directory: "/p", source: "startup", isNew: true, roleID: nil, at: 101)
+    #expect(f.match(sessionID: "w", directory: "/p", source: "startup", isNew: true, roleID: "writer", at: 102) == .carried("writer"))
+    #expect(f.waiting.map(\.roleID) == ["reviewer"])
+    #expect(f.waiting.first?.candidates.map(\.sessionID) == ["typed"])
+}
+
+@Test func launchesOverlappingInAFolderAreBothAmbiguous() {
+    var e = RoleExpectations()
+    e.record(.init(directory: "/p", roleID: "first", resuming: nil, at: 100))
+    e.record(.init(directory: "/p/", roleID: "second", resuming: nil, at: 130))
+    e.record(.init(directory: "/q", roleID: "other", resuming: nil, at: 130))
+    #expect(e.waiting.map(\.ambiguous) == [true, true, false])
+    // Both settle ambiguous, whichever way they end.
+    _ = e.match(sessionID: "x", directory: "/p", source: "startup", isNew: true, roleID: nil, at: 131)
+    #expect(e.expire(now: 300).map(\.expectation.ambiguous) == [true, true, false])
+    // A launch recorded after the first one was settled is not.
+    var f = RoleExpectations()
+    f.record(.init(directory: "/p", roleID: "first", resuming: nil, at: 100))
+    _ = f.match(sessionID: "a", directory: "/p", source: "startup", isNew: true, roleID: "first", at: 102)
+    f.record(.init(directory: "/p", roleID: "second", resuming: nil, at: 110))
+    #expect(f.waiting.map(\.ambiguous) == [false])
+    // One recorded more than the timeout after a launch still waiting is not either.
+    var g = RoleExpectations()
+    g.record(.init(directory: "/p", roleID: "first", resuming: nil, at: 100))
+    g.record(.init(directory: "/p", roleID: "second", resuming: nil, at: 100 + RoleExpectations.timeout + 1))
+    #expect(g.waiting.map(\.ambiguous) == [false, false])
 }

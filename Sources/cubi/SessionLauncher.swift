@@ -71,6 +71,9 @@ enum SessionLauncher {
 
     /// Launches in a role still waiting for their SessionStart (`SessionCoordinator.checkRole`).
     static var roleExpectations = RoleExpectations()
+    /// Who settles launches whose time is up (the coordinator: log, and the island's mark). Not set (an
+    /// offline render): they are only logged.
+    static var onRoleExpired: (([RoleExpectations.Settled]) -> Void)?
 
     struct RoleRefusal: Error { let message: String }
 
@@ -96,13 +99,15 @@ enum SessionLauncher {
     private static func expect(_ role: RoleCard, in request: LaunchRequest) -> RoleExpectations.Expectation {
         let resuming: String? = if case .session(let id) = request.resume { id } else { nil }
         let expectation = RoleExpectations.Expectation(directory: URL(fileURLWithPath: request.directory).resolvingSymlinksInPath().path,
-                                                       roleID: role.id, resuming: resuming, at: Date().timeIntervalSinceReferenceDate)
+                                                       roleID: role.id, roleName: role.name, resuming: resuming,
+                                                       at: Date().timeIntervalSinceReferenceDate)
         roleExpectations.record(expectation)
         Task { @MainActor in
             do { try await Task.sleep(for: .seconds(RoleExpectations.timeout + 1)) } catch { return }
-            for late in roleExpectations.expire(now: Date().timeIntervalSinceReferenceDate) {
-                CubiLog.write("role check: no session started in \(late.directory) for \(late.roleID) within \(Int(RoleExpectations.timeout))s")
-            }
+            let settled = roleExpectations.expire(now: Date().timeIntervalSinceReferenceDate)
+            guard !settled.isEmpty else { return }
+            if let settle = onRoleExpired { return settle(settled) }
+            for s in settled { CubiLog.write("role check: \(s.expectation.directory) \(s.verdict.logText)") }
         }
         return expectation
     }

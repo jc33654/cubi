@@ -111,6 +111,7 @@ final class SessionCoordinator {
     func start() {
         RelayInstaller.ensureInstalled()
         clearUnusedRoleFiles()
+        SessionLauncher.onRoleExpired = { [weak self] in self?.settleRoles($0) }
         // Before the first sync(): it persists these sets, and would write them back empty.
         store.dismissed = Self.loadSet(Self.dismissedKey)
         store.manuallyRested = Self.loadSet(Self.restedKey)

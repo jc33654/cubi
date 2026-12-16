@@ -19,6 +19,26 @@ extension SessionCoordinator {
         CubiLog.write("role check: session=\(id.prefix(8)) \(verdict.logText)")
     }
 
+    /// Launches whose time is up: each logged, and the island marks the session only when it is sure
+    /// (RoleStatus.problem). The roles are read only when another role's name is needed.
+    func settleRoles(_ settled: [RoleExpectations.Settled]) {
+        var roles: RoleLookAdoption.Lookup?
+        for s in settled {
+            let session = s.sessionID.map { " session=\($0.prefix(8))" } ?? ""
+            CubiLog.write("role check:\(session) \(s.verdict.logText)\(s.expectation.ambiguous ? " (ambiguous: another launch in the folder, not marked)" : "")")
+            if case .different = s.verdict, roles == nil {
+                do {
+                    roles = .roles(try RoleStore(directory: RolesModel.directory).load())
+                } catch {
+                    CubiLog.write("role check: roles not readable (\(error)); a DIFFERENT is not marked")
+                    roles = .unreadable
+                }
+            }
+            guard let (id, problem) = RoleStatus.problem(for: s, roles: roles ?? .roles([])) else { continue }
+            island.state.setRoleProblem(problem, for: id)
+        }
+    }
+
     /// The look of the role the session was opened in, copied the first time an event shows it (any
     /// event: after a restart the session's start is gone). The roles are read only when that may be
     /// needed; a role file that cannot be read is tried again on the next event.

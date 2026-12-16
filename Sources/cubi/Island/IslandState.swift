@@ -218,6 +218,21 @@ final class IslandState {
         looksChanged(sessionID)
     }
 
+    /// What is wrong with a session's role, once sure (RoleStatus.problem): in memory only, the check
+    /// is made when a session opens. Only for sessions on the island.
+    private(set) var roleProblems: [String: RoleProblem] = [:]
+
+    func setRoleProblem(_ problem: RoleProblem, for sessionID: String) {
+        let live = Set(bots.map(\.id))
+        roleProblems = roleProblems.filter { live.contains($0.key) }
+        guard live.contains(sessionID) else { return }
+        roleProblems[sessionID] = problem
+    }
+
+    func roleProblem(for sessionID: String) -> RoleProblem? {
+        bots.contains { $0.id == sessionID } ? roleProblems[sessionID] : nil
+    }
+
     /// The role's look, once (BotLooks.adoptRole).
     func adoptRole(_ card: RoleCard, for sessionID: String) {
         guard looks.adoptRole(card, for: sessionID) else { return }

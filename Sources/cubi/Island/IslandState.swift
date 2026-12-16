@@ -186,15 +186,15 @@ final class IslandState {
         botClock.bots = { [unowned self] in self.activeBots }
     }
 
-    // MARK: - Per-session looks (shape / colour the user picked). The coordinator persists them, so
-    // a session keeps its look when it comes back and across launches.
+    // MARK: - Per-session looks (shape / colour the user picked, and the look of the role it was opened in).
+    // The coordinator persists them, so a session keeps its look when it comes back and across launches.
 
     private(set) var looks = BotLooks()
 
     /// Looks saved by a previous run.
     func seedLooks(_ saved: BotLooks) {
         looks = saved
-        for bot in bots { bot.apply(looks.look(for: bot.id)) }
+        for bot in bots { bot.apply(looks.resolved(for: bot.id)) }
     }
 
     func setShape(_ shape: BotShape?, for sessionID: String) {
@@ -207,14 +207,33 @@ final class IslandState {
         looksChanged(sessionID)
     }
 
+    func setAutoColor(for sessionID: String) {
+        looks.setAutoColor(for: sessionID)
+        looksChanged(sessionID)
+    }
+
+    /// 回到角色的外觀.
+    func clearChoice(for sessionID: String) {
+        looks.clearChoice(for: sessionID)
+        looksChanged(sessionID)
+    }
+
+    /// The role's look, once (BotLooks.adoptRole).
+    func adoptRole(_ card: RoleCard, for sessionID: String) {
+        guard looks.adoptRole(card, for: sessionID) else { return }
+        looksChanged(sessionID)
+    }
+
     /// Only over the cap: looks of sessions that are not live go, oldest choice first.
     func pruneLooks(keeping live: Set<String>) { looks.prune(keeping: live) }
 
     private func looksChanged(_ sessionID: String) {
-        bots.first { $0.id == sessionID }?.apply(looks.look(for: sessionID))
+        let r = looks.resolved(for: sessionID)
+        bots.first { $0.id == sessionID }?.apply(r)
         onLooksChanged()
-        let l = looks.look(for: sessionID)
-        CubiLog.write("look session=\(sessionID.prefix(8)) shape=\(l.shape?.rawValue ?? "-") color=\(l.colorIndex.map(String.init) ?? "auto")")
+        let picked = looks.hasChoice(for: sessionID) ? "picked" : "-"
+        let role = looks.roleLook(for: sessionID) != nil ? "role" : "-"
+        CubiLog.write("look session=\(sessionID.prefix(8)) shape=\(r.shape.rawValue) color=\(r.colorIndex.map(String.init) ?? "auto") (\(picked) \(role))")
     }
 
     /// Where auto-close ends up. The floating window has nothing to hide behind: it rests compact.

@@ -91,9 +91,9 @@ final class BotRuntime: Identifiable {
     }
 
 
-    func apply(_ look: BotLook) {
-        let shape = look.shape ?? .square
-        if self.shape != shape { self.shape = shape }
+    /// What the robot is drawn as (BotLooks.resolved: the user's pick, else its role's look, else the default).
+    func apply(_ look: ResolvedLook) {
+        if self.shape != look.shape { self.shape = look.shape }
         let color = look.colorIndex.map { SessionPalette.colors[max(0, min(SessionPalette.colors.count - 1, $0))] } ?? autoColor
         if self.color != color { self.color = color }
     }

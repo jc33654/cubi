@@ -1,7 +1,8 @@
 import SwiftUI
 import CubiKit
 
-/// Right-click menu for one robot: shape and colour (remembered for this session only), then
+/// Right-click menu for one robot: shape and colour (remembered for this session only; picking 方塊 or
+/// 自動 is a choice too, over a role's look), 回到角色的外觀 when there is one to go back to, then
 /// 去睡覺 / 起床上班 and 放生, then the 開新 session dialog for the same project.
 struct BotContextMenu: View {
     let bot: BotRuntime
@@ -10,14 +11,14 @@ struct BotContextMenu: View {
     var body: some View {
         Menu("形狀") {
             ForEach(BotShape.allCases, id: \.self) { shape in
-                Button { state.setShape(shape == .square ? nil : shape, for: bot.id) } label: {
+                Button { state.setShape(shape, for: bot.id) } label: {
                     Text((bot.shape == shape ? "✓ " : "") + shape.displayName)
                 }
             }
         }
         Menu("顏色") {
-            let picked = state.looks.look(for: bot.id).colorIndex
-            Button { state.setColorIndex(nil, for: bot.id) } label: {
+            let picked = state.looks.resolved(for: bot.id).colorIndex
+            Button { state.setAutoColor(for: bot.id) } label: {
                 Text(picked == nil ? "✓ 自動" : "自動")
             }
             Divider()
@@ -30,6 +31,9 @@ struct BotContextMenu: View {
                     }
                 }
             }
+        }
+        if let role = state.looks.roleLook(for: bot.id), state.looks.hasChoice(for: bot.id) {
+            Button("回到角色的外觀（\(role.name)）") { state.clearChoice(for: bot.id) }
         }
         Divider()
         if bot.resting {

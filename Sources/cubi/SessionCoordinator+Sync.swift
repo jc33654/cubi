@@ -19,7 +19,7 @@ extension SessionCoordinator {
         for info in store.ordered {
             let bot = existing.removeValue(forKey: info.id) ?? {
                 let b = BotRuntime(id: info.id, name: info.name, color: SessionPalette.colors[info.colorIndex])
-                b.apply(state.looks.look(for: info.id))
+                b.apply(state.looks.resolved(for: info.id))
                 return b
             }()
             if bot.name != info.name { bot.name = info.name }

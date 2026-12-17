@@ -98,7 +98,7 @@ struct NudgeBubble: View {
         .frame(maxWidth: maxWidth * scale, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14 * scale, style: .continuous).fill(.white))
         .clipShape(RoundedRectangle(cornerRadius: 14 * scale, style: .continuous))
-        .background(alignment: tail == .trailing ? .bottomTrailing : .bottomTrailing) { BubbleTail(edge: tail, scale: scale) }
+        .background(alignment: tail == .leading ? .bottomLeading : .bottomTrailing) { BubbleTail(edge: tail, scale: scale) }
         .compositingGroup()
         .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
     }
@@ -110,22 +110,28 @@ extension NudgeBubble {
     }
 }
 
-/// The bubble's small tail toward the Cubi: on the right near the bottom, or under it near the right.
+/// The bubble's small tail toward the Cubi: on the right near the bottom, on the left near the bottom
+/// (Cubi Cat on the desktop with its bubble on its right), or under it near the right.
 struct BubbleTail: View {
     let edge: Edge
     let scale: CGFloat
 
+    private var sideways: Bool { edge == .trailing || edge == .leading }
+
     var body: some View {
         Canvas { ctx, size in
             var p = Path()
-            if edge == .trailing {
+            switch edge {
+            case .trailing:
                 p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: size.width, y: size.height / 2)); p.addLine(to: CGPoint(x: 0, y: size.height))
-            } else {
+            case .leading:
+                p.move(to: CGPoint(x: size.width, y: 0)); p.addLine(to: CGPoint(x: 0, y: size.height / 2)); p.addLine(to: CGPoint(x: size.width, y: size.height))
+            default:
                 p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: size.width / 2, y: size.height)); p.addLine(to: CGPoint(x: size.width, y: 0))
             }
             ctx.fill(p, with: .color(.white))
         }
-        .frame(width: (edge == .trailing ? 9 : 16) * scale, height: (edge == .trailing ? 14 : 9) * scale)
-        .offset(x: edge == .trailing ? 8 * scale : -22 * scale, y: edge == .trailing ? -14 * scale : 8 * scale)
+        .frame(width: (sideways ? 9 : 16) * scale, height: (sideways ? 14 : 9) * scale)
+        .offset(x: edge == .trailing ? 8 * scale : edge == .leading ? -8 * scale : -22 * scale, y: sideways ? -14 * scale : 8 * scale)
     }
 }

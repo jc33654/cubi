@@ -86,8 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let island = IslandController()
         self.island = island
-        // Locked or asleep: nothing on the island can be seen, so its robots stop ticking.
-        screen = ScreenLockWatcher.stopping(island.state.botClock)
+        // Locked or asleep: nothing on the island can be seen, so its robots stop ticking; nor the
+        // cats on the desktop (the companions stand for every one of them, for as long as Cubi runs).
+        let companions = Companions()
+        screen = ScreenLockWatcher.stopping(island.state.botClock, companions)
         let coordinator = SessionCoordinator(island: island)
         self.coordinator = coordinator
         let toolPanels = ToolPanels(registry: coordinator.registry)
@@ -116,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.contextMenu = statusBar.menu
         coordinator.start()
         ticker.start()
-        let overlay = ServiceOverlay()
+        let overlay = ServiceOverlay(companions: companions)
         let services = PluginServices(
             registry: coordinator.registry,
             notice: { [weak island] lines, sound in
@@ -133,8 +135,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.registry.panels = toolPanels
         coordinator.registry.recoverInterruptedInstalls()
         services.onState = { [toolPanels] in toolPanels.serviceStateChanged($0, $1) }
-        coordinator.registry.onChange = { [weak services, weak overlay, registry = coordinator.registry] in
+        // The registry keeps this closure: weak, so it does not keep itself.
+        coordinator.registry.onChange = { [weak services, weak overlay, weak registry = coordinator.registry] in
             services?.sync()
+            guard let registry else { return }
             overlay?.companions.prune(keeping: Set(registry.tools.map(\.id)))
         }
         services.sync()

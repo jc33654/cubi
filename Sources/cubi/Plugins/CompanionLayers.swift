@@ -31,6 +31,12 @@ final class CompanionLayers {
     var clock: () -> Date = Date.init
     /// Each motion as it is added (its keyframes, as played): for a probe that counts them.
     var onAdd: ((CompanionKeyframes.Keyframes) -> Void)?
+    /// Each motion's timer as it fires: the motion, its start, when it fired (both seconds since `born`)
+    /// and whether it was played: for a probe that sees how late the system lets them run.
+    var onFire: ((Motion, _ start: Double, _ at: Double, _ played: Bool) -> Void)?
+    /// How late a motion is still played, whole and from now (a timer the system held back a little,
+    /// as the measured prototype played them); later than this (the Mac slept) it is skipped.
+    static let lateLimit = 1.0
 
     /// The next of each motion, waiting for its start; none unless `running` and not `suspended`.
     private(set) var pending: [Motion: DispatchWorkItem] = [:]
@@ -150,15 +156,26 @@ final class CompanionLayers {
     }
 
     /// What was waiting let go (a motion playing now plays on); each motion from now when shown and
-    /// seen, otherwise nothing waits and nothing plays.
+    /// seen, otherwise nothing waits and nothing plays. A motion under way now by the clock is joined
+    /// where it is: the cat shown, or back from a present, in the
+    /// middle of a sway looks as CompanionMotion.idle says it does at that moment. One already playing
+    /// is replaced by the same, at the same point (an animation's key is its motion and start).
     private func scheduleFromNow() {
         cancelPending()
         guard running, !suspended else { return clear() }
+        let at = now
         for m in Motion.allCases {
-            let (start, length) = CompanionKeyframes.next(m, after: now)
-            schedule(m, start: start, length: length)
+            let length = CompanionKeyframes.next(m, after: 0).length
+            let under = CompanionKeyframes.next(m, after: at - length)
+            if under.start < at {
+                play(CompanionKeyframes.keyframes(m, start: under.start, length: under.length), from: at - under.start)
+            }
+            let next = CompanionKeyframes.next(m, after: at)
+            schedule(m, start: next.start, length: next.length)
         }
     }
+
+    private func key(_ m: Motion, _ start: Double) -> String { "\(m.rawValue)-\(start)" }
 
     private func cancelPending() {
         pending.values.forEach { $0.cancel() }
@@ -180,19 +197,23 @@ final class CompanionLayers {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, start - now), execute: item)
     }
 
-    /// The motion's time came: played if it is not over already (a timer late past its end, after the
-    /// Mac slept, plays nothing), then the next one waits.
+    /// The motion's time came: played whole from now if it is at most `lateLimit` late (a timer the
+    /// system held back: even a blink, 0.2 s long, then still shows), skipped if later (the Mac slept);
+    /// then the next one waits.
     func fire(_ m: Motion, start: Double, length: Double) {
         guard running, !suspended else { return }
         let at = now
-        if at < start + length { play(CompanionKeyframes.keyframes(m, start: start, length: length)) }
+        let played = at - start <= Self.lateLimit
+        if played { play(CompanionKeyframes.keyframes(m, start: start, length: length)) }
+        onFire?(m, start, at, played)
         let next = CompanionKeyframes.following(m, start: start, length: length, now: at)
         schedule(m, start: next.start, length: next.length)
     }
 
-    /// `k` as animations on the layers it moves, from now (a little late is a little late): the tail and
-    /// the eyes' height added to whatever else moves them, the whole cat and the eyes' shape as they are.
-    func play(_ k: CompanionKeyframes.Keyframes) {
+    /// `k` as animations on the layers it moves, from now (a little late is a little late), or `elapsed`
+    /// seconds into it: the tail and the eyes' height added to whatever else moves them, the whole cat
+    /// and the eyes' shape as they are.
+    func play(_ k: CompanionKeyframes.Keyframes, from elapsed: Double = 0) {
         let keyTimes = k.times.map { NSNumber(value: ($0 - k.start) / k.length) }
         func animation(_ path: String, _ values: [Any], additive: Bool) -> CAKeyframeAnimation {
             let a = CAKeyframeAnimation(keyPath: path)
@@ -203,17 +224,18 @@ final class CompanionLayers {
             a.calculationMode = .linear
             a.preferredFrameRateRange = CAFrameRateRange(minimum: Float(CompanionKeyframes.fps), maximum: Float(CompanionKeyframes.fps),
                                                          preferred: Float(CompanionKeyframes.fps))
+            if elapsed > 0 { a.beginTime = stage.convertTime(CACurrentMediaTime(), from: nil) - elapsed }
             return a
         }
-        let key = "\(k.motion.rawValue)-\(k.start)"
+        let name = key(k.motion, k.start)
         CATransaction.begin()
-        if !k.tail.isEmpty { tail.add(animation("transform.rotation.z", k.tail.map { -$0 }, additive: true), forKey: key) }
-        if !k.eyeScaleY.isEmpty { eyesOpen.add(animation("transform.scale.y", k.eyeScaleY, additive: true), forKey: key) }
+        if !k.tail.isEmpty { tail.add(animation("transform.rotation.z", k.tail.map { -$0 }, additive: true), forKey: name) }
+        if !k.eyeScaleY.isEmpty { eyesOpen.add(animation("transform.scale.y", k.eyeScaleY, additive: true), forKey: name) }
         if !k.scaleX.isEmpty {
             let transforms = k.scaleX.indices.map {
                 NSValue(caTransform3D: containerTransform(scaleX: k.scaleX[$0], scaleY: k.scaleY[$0], bodyDY: k.bodyDY[$0]))
             }
-            container.add(animation("transform", transforms, additive: false), forKey: key)
+            container.add(animation("transform", transforms, additive: false), forKey: name)
         }
         if !k.arc.isEmpty {
             // Held, not blended: one more key time than values (Core Animation's discrete mode).
@@ -223,8 +245,8 @@ final class CompanionLayers {
                 a.keyTimes = keyTimes + [1]
                 return a
             }
-            eyesOpen.add(held(k.arc.map { $0 ? 0 : 1 }), forKey: "\(key)-open")
-            eyesArc.add(held(k.arc.map { $0 ? 1 : 0 }), forKey: "\(key)-arc")
+            eyesOpen.add(held(k.arc.map { $0 ? 0 : 1 }), forKey: "\(name)-open")
+            eyesArc.add(held(k.arc.map { $0 ? 1 : 0 }), forKey: "\(name)-arc")
         }
         CATransaction.commit()
         onAdd?(k)

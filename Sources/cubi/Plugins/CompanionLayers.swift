@@ -37,9 +37,13 @@ final class CompanionLayers {
     /// How late a motion is still played, whole and from now (a timer the system held back a little,
     /// as the measured prototype played them); later than this (the Mac slept) it is skipped.
     static let lateLimit = 1.0
+    /// How late the system may let a motion's timer fire, to wake it with others. asyncAfter's own was
+    /// about 5 % of the wait (0.21 s on 4.2 s: a blink is 0.2 s; measured 12-17); this keeps a sway and a
+    /// stretch meant to start together together, and the clock's motions where the layers play them.
+    static let leeway: DispatchTimeInterval = .milliseconds(10)
 
     /// The next of each motion, waiting for its start; none unless `running` and not `suspended`.
-    private(set) var pending: [Motion: DispatchWorkItem] = [:]
+    private(set) var pending: [Motion: DispatchSourceTimer] = [:]
     /// When those next ones start.
     private(set) var upcoming: [Motion: Double] = [:]
     /// Shown: between `start()` and `stop()`.
@@ -189,12 +193,14 @@ final class CompanionLayers {
     }
 
     private func schedule(_ m: Motion, start: Double, length: Double) {
-        let item = DispatchWorkItem { [weak self] in
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + max(0, start - now), leeway: Self.leeway)
+        timer.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.fire(m, start: start, length: length) }
         }
-        pending[m] = item
+        pending[m] = timer
         upcoming[m] = start
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, start - now), execute: item)
+        timer.resume()
     }
 
     /// The motion's time came: played whole from now if it is at most `lateLimit` late (a timer the

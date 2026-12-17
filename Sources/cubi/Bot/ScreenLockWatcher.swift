@@ -1,5 +1,17 @@
 import AppKit
 
+/// What stops while the screen cannot be seen (ScreenLockWatcher.stopping): the island's clock, the
+/// desktop cat's motions. `changedWhileSuspended` is set by the watcher: something that happens while
+/// stopped (a session event) has the real state read again, for every one of them.
+@MainActor
+protocol Suspending: AnyObject {
+    func suspend()
+    func resume()
+    var changedWhileSuspended: () -> Void { get set }
+}
+
+extension BotClock: Suspending {}
+
 /// Whether the screen can be seen: locked (screenIsLocked / screenIsUnlocked, distributed) or asleep
 /// (screensDidSleep / screensDidWake) hides it. `onChange(true)` when it becomes hidden, `onChange(false)`
 /// when neither holds any more. It starts from the real state (Cubi may start while locked), and
@@ -33,20 +45,22 @@ final class ScreenLockWatcher {
         observe(distributed, .init("com.apple.screenIsUnlocked"), "unlocked") { $0.locked = false }
     }
 
-    /// `clock` stopped while the screen is hidden: from the state at the start, on every change, and a
-    /// change while stopped (a session event) rechecks the real state (AppDelegate's island clock).
-    static func stopping(_ clock: BotClock,
+    /// `stopped` (the island's clock, and whatever else) stopped while the screen is hidden: from the
+    /// state at the start, on every change; a change while stopped in any of them rechecks the real
+    /// state, and that starts them all again (AppDelegate). One watcher for all: the cat has no events
+    /// of its own, so a missed unlock is found through the island's.
+    static func stopping(_ stopped: any Suspending...,
                          workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
                          distributed: NotificationCenter = DistributedNotificationCenter.default(),
                          current: @escaping () -> Seen = ScreenLockWatcher.systemState) -> ScreenLockWatcher {
         let watcher = ScreenLockWatcher(workspace: workspace, distributed: distributed, current: current) { hidden in
-            hidden ? clock.suspend() : clock.resume()
+            for each in stopped { hidden ? each.suspend() : each.resume() }
         }
         if watcher.hidden {
             log(hidden: true, "launch-hidden")
-            clock.suspend()
+            for each in stopped { each.suspend() }
         }
-        clock.changedWhileSuspended = { [weak watcher] in watcher?.recheck() }
+        for each in stopped { each.changedWhileSuspended = { [weak watcher] in watcher?.recheck() } }
         return watcher
     }
 

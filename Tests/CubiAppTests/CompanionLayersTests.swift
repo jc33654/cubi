@@ -5,7 +5,8 @@ import QuartzCore
 @testable import CubiKit
 
 // CompanionLayers live: what a motion puts on the layers is CompanionKeyframes' keyframes as they are;
-// paused, nothing is on any layer and nothing waits; resumed, the motions start from now; a timer late
+// stopped (hidden) or suspended (the screen unseen), nothing is on any layer and nothing waits; the two
+// are apart, so only a cat that is shown and seen moves; resumed, the motions start from now; a timer late
 // past its motion's end (the Mac slept) plays nothing and the next one starts after now. The clock is the
 // test's own; nothing is shown on screen.
 
@@ -45,7 +46,7 @@ struct CompanionLayersTests {
         #expect(squint.isAdditive && (squint.values as? [Double]) == blink.eyeScaleY)
     }
 
-    @Test func pausedNothingIsOnAnyLayerAndNothingWaits() {
+    @Test func stoppedOrSuspendedNothingIsOnAnyLayerAndNothingWaits() {
         let layers = cat(at: 21.9)
         layers.start()
         #expect(Set(layers.upcoming.keys) == Set(CompanionKeyframes.Motion.allCases))
@@ -53,13 +54,51 @@ struct CompanionLayersTests {
         layers.play(CompanionKeyframes.keyframes(.sway, start: 22, length: 3.6))
         layers.play(CompanionKeyframes.keyframes(.blink, start: 21, length: 0.2))
         #expect(layers.layers.contains { !($0.animationKeys() ?? []).isEmpty })
-        layers.pause()
+        layers.suspend()
         for layer in layers.layers { #expect((layer.animationKeys() ?? []).isEmpty) }
         #expect(layers.upcoming.isEmpty)
         // A timer that fires anyway (it was on its way) plays nothing and waits for nothing.
         layers.fire(.blink, start: 21, length: 0.2)
         #expect(layers.upcoming.isEmpty)
         for layer in layers.layers { #expect((layer.animationKeys() ?? []).isEmpty) }
+        // The same once stopped (hidden) instead.
+        layers.resume()
+        layers.play(CompanionKeyframes.keyframes(.sway, start: 22, length: 3.6))
+        layers.stop()
+        for layer in layers.layers { #expect((layer.animationKeys() ?? []).isEmpty) }
+        #expect(layers.upcoming.isEmpty)
+        layers.fire(.blink, start: 21, length: 0.2)
+        #expect(layers.upcoming.isEmpty)
+    }
+
+    /// Shown while the screen cannot be seen (a: called up while locked): nothing waits until it can be
+    /// seen, then each motion from then.
+    @Test func shownWhileSuspendedItWaitsForTheScreen() {
+        let layers = cat(at: 50)
+        layers.suspend()
+        layers.start()
+        #expect(layers.upcoming.isEmpty && layers.pending.isEmpty)
+        layers.resume()
+        #expect(Set(layers.upcoming.keys) == Set(CompanionKeyframes.Motion.allCases))
+        layers.stop()
+    }
+
+    /// Never shown (b): the screen hidden and seen again starts nothing.
+    @Test func neverShownTheScreenComingBackStartsNothing() {
+        let layers = cat(at: 50)
+        layers.suspend()
+        layers.resume()
+        #expect(layers.upcoming.isEmpty && layers.pending.isEmpty)
+    }
+
+    /// Hidden (c): stopped, then the screen hidden and seen again, it stays stopped.
+    @Test func hiddenTheScreenComingBackStartsNothing() {
+        let layers = cat(at: 50)
+        layers.start()
+        layers.stop()
+        layers.suspend()
+        layers.resume()
+        #expect(layers.upcoming.isEmpty && layers.pending.isEmpty)
     }
 
     /// Started twice (shown, hidden, shown): what the first start set waiting is let go, so one of each
@@ -76,30 +115,31 @@ struct CompanionLayersTests {
         }
         #expect(layers.pending.count == CompanionKeyframes.Motion.allCases.count)
         #expect(layers.pending.values.filter { !$0.isCancelled }.count == CompanionKeyframes.Motion.allCases.count)
-        layers.pause()
+        layers.stop()
     }
 
     @Test func resumedTheMotionsStartFromNow() {
         let layers = cat(at: 1000.123)
         layers.start()
-        layers.pause()
+        layers.suspend()
         layers.resume()
         for m in CompanionKeyframes.Motion.allCases {
             let at = layers.upcoming[m] ?? -1
             #expect(at >= 1000.123, "\(m) at \(at)")
             #expect(at == CompanionKeyframes.next(m, after: 1000.123).start, "\(m) at \(at)")
         }
-        layers.pause()
+        layers.stop()
     }
 
     /// The blink that started at 4.2 s comes an hour late: over long ago, so it plays nothing; the next
     /// starts after now, within one period.
     @Test func aTimerAnHourLatePlaysNothingAndTheNextStartsAfterNow() {
         let layers = cat(at: 3600)
+        layers.start()
         layers.fire(.blink, start: 4.2, length: 0.2)
         #expect((layers.eyesOpen.animationKeys() ?? []).isEmpty)
         let next = layers.upcoming[.blink] ?? -1
         #expect(next >= 3600 && next < 3600 + CompanionMotion.blinkEvery, "next at \(next)")
-        layers.pause()
+        layers.stop()
     }
 }

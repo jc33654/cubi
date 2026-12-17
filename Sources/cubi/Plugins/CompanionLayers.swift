@@ -32,11 +32,15 @@ final class CompanionLayers {
     /// Each motion as it is added (its keyframes, as played): for a probe that counts them.
     var onAdd: ((CompanionKeyframes.Keyframes) -> Void)?
 
-    /// The next of each motion, waiting for its start; none while paused.
+    /// The next of each motion, waiting for its start; none unless `running` and not `suspended`.
     private(set) var pending: [Motion: DispatchWorkItem] = [:]
     /// When those next ones start.
     private(set) var upcoming: [Motion: Double] = [:]
-    private(set) var paused = false
+    /// Shown: between `start()` and `stop()`.
+    private(set) var running = false
+    /// The screen cannot be seen: between `suspend()` and `resume()`. Apart from `running`, so neither
+    /// undoes the other: shown while locked, it starts when unlocked; hidden, unlocking does not start it.
+    private(set) var suspended = false
 
     /// Points, y down as BotPainter draws: the tail's root, the eyes' line, the body's centre.
     private let root: CGPoint, eyeY: CGFloat, centre: CGPoint
@@ -119,30 +123,52 @@ final class CompanionLayers {
     /// Seconds since `born`.
     private var now: Double { clock().timeIntervalSince(born) }
 
-    /// Each motion waits for its next start; between them no animation is on any layer. Whatever was
-    /// waiting is let go first: one chain of each motion, however often this is called.
+    /// Shown: each motion waits for its next start (from when the screen can be seen, if it cannot now);
+    /// between them no animation is on any layer. Whatever was waiting is let go first: one chain of
+    /// each motion, however often this is called.
     func start() {
-        paused = false
-        pending.values.forEach { $0.cancel() }
+        running = true
+        scheduleFromNow()
+    }
+
+    /// Hidden: nothing waits and nothing plays; the layers are at rest.
+    func stop() {
+        running = false
+        clear()
+    }
+
+    /// The screen cannot be seen (locked, asleep): as `stop`, but it goes on where it was shown again.
+    func suspend() {
+        suspended = true
+        clear()
+    }
+
+    /// The screen can be seen again: a shown cat's motions from now, none of the ones missed.
+    func resume() {
+        suspended = false
+        scheduleFromNow()
+    }
+
+    /// What was waiting let go (a motion playing now plays on); each motion from now when shown and
+    /// seen, otherwise nothing waits and nothing plays.
+    private func scheduleFromNow() {
+        cancelPending()
+        guard running, !suspended else { return clear() }
         for m in Motion.allCases {
             let (start, length) = CompanionKeyframes.next(m, after: now)
             schedule(m, start: start, length: length)
         }
     }
 
-    /// Unseen (locked, asleep): nothing waits and nothing plays; the layers are at rest.
-    func pause() {
-        paused = true
+    private func cancelPending() {
         pending.values.forEach { $0.cancel() }
         pending = [:]
         upcoming = [:]
-        layers.forEach { $0.removeAllAnimations() }
     }
 
-    /// Seen again: each motion from now, none of the ones missed.
-    func resume() {
-        guard paused else { return }
-        start()
+    private func clear() {
+        cancelPending()
+        layers.forEach { $0.removeAllAnimations() }
     }
 
     private func schedule(_ m: Motion, start: Double, length: Double) {
@@ -157,7 +183,7 @@ final class CompanionLayers {
     /// The motion's time came: played if it is not over already (a timer late past its end, after the
     /// Mac slept, plays nothing), then the next one waits.
     func fire(_ m: Motion, start: Double, length: Double) {
-        guard !paused else { return }
+        guard running, !suspended else { return }
         let at = now
         if at < start + length { play(CompanionKeyframes.keyframes(m, start: start, length: length)) }
         let next = CompanionKeyframes.following(m, start: start, length: length, now: at)

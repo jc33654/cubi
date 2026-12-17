@@ -40,9 +40,8 @@ extension BotPainter {
         c.fill(Path(roundedRect: r, cornerRadius: min(r.width, r.height) * 0.4), with: .color(Color(red: 0.08, green: 0.09, blue: 0.14)))
     }
 
-    /// Tail and ears, drawn before the body so they come out from behind it. The tail is on the right,
-    /// one smooth arc out and up.
-    static func drawCatBehind(_ cat: CatPose, color: RGB, body: CGRect, in c: inout GraphicsContext) {
+    /// The tail, drawn before the body so it comes out from behind it: on the right, one smooth arc out and up.
+    static func drawCatTail(_ cat: CatPose, color: RGB, body: CGRect, in c: inout GraphicsContext) {
         let w = body.width, h = body.height
         let outline = Color.black.opacity(0.18)
 
@@ -57,7 +56,12 @@ extension BotPainter {
         t.translateBy(x: -root.x, y: -root.y)
         t.stroke(tail, with: .color(outline), style: StrokeStyle(lineWidth: w * 0.15, lineCap: .round))
         t.stroke(tail, with: .color(swift(color.adjusted(by: -0.04))), style: StrokeStyle(lineWidth: w * 0.11, lineCap: .round))
+    }
 
+    /// The ears, drawn before the body too, so they come out from behind it.
+    static func drawCatEars(_ cat: CatPose, color: RGB, body: CGRect, in c: inout GraphicsContext) {
+        let w = body.width, h = body.height
+        let outline = Color.black.opacity(0.18)
         let back = max(0, min(1, cat.earsBack))
         for sign in [-1.0, 1.0] {
             let at = (0.55 + 0.35 * back) * sign, points = (0.5 + 0.95 * back) * sign

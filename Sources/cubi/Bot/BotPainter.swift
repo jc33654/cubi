@@ -3,7 +3,21 @@ import CubiKit
 
 /// Draws one Cubi into a GraphicsContext. Shared by the live view and the icon renderer.
 enum BotPainter {
-    static func draw(_ pose: BotPose, color: RGB, shape: BotShape = .square, in ctx: inout GraphicsContext, size: CGSize) {
+    /// Which parts `draw` draws, each in its place in the order: one layer of a picture Core Animation
+    /// plays is one of them. `.all` draws the whole Cubi, exactly as it always was.
+    struct Parts: OptionSet, Sendable {
+        let rawValue: Int
+        static let tail = Parts(rawValue: 1 << 0)
+        static let ears = Parts(rawValue: 1 << 1)
+        /// The body's fill, inner rim, highlight and red pulse.
+        static let body = Parts(rawValue: 1 << 2)
+        static let eyes = Parts(rawValue: 1 << 3)
+        /// Mouth, badge, sweat and sparks.
+        static let face = Parts(rawValue: 1 << 4)
+        static let all: Parts = [.tail, .ears, .body, .eyes, .face]
+    }
+
+    static func draw(_ pose: BotPose, color: RGB, shape: BotShape = .square, in ctx: inout GraphicsContext, size: CGSize, parts: Parts = .all) {
         let base = color.saturated(pose.saturation)
         let (w, h, cx, cy) = bodyGeometry(pose, size: size)
         let body = CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
@@ -15,28 +29,34 @@ enum BotPainter {
             c.rotate(by: .radians(pose.tilt))
             c.translateBy(x: -cx, y: -cy)
         }
-        if let cat = pose.cat { drawCatBehind(cat, color: base, body: body, in: &c) }
+        if let cat = pose.cat {
+            if parts.contains(.tail) { drawCatTail(cat, color: base, body: body, in: &c) }
+            if parts.contains(.ears) { drawCatEars(cat, color: base, body: body, in: &c) }
+        }
 
         // Body: colour with a soft top-light gradient, then an inner rim and a highlight. The rim
         // is the body outline stroked under a clip to the body, so only its inner half shows.
         let bodyPath = bodyPath(shape, in: body)
-        c.fill(bodyPath, with: .linearGradient(
-            Gradient(colors: [swift(base.adjusted(by: 0.18)), swift(base), swift(base.adjusted(by: -0.12))]),
-            startPoint: CGPoint(x: body.midX, y: body.minY),
-            endPoint: CGPoint(x: body.midX, y: body.maxY)))
-        var inside = c
-        inside.clip(to: bodyPath)
-        inside.stroke(bodyPath, with: .color(.black.opacity(0.18)), lineWidth: w * 0.12)
-        let highlight = shape == .triangle
-            ? CGRect(x: body.midX - w * 0.09, y: body.minY + h * 0.3, width: w * 0.16, height: h * 0.1)
-            : CGRect(x: body.minX + w * 0.12, y: body.minY + h * 0.08, width: w * 0.28, height: h * 0.12)
-        inside.fill(Path(roundedRect: highlight, cornerRadius: h * 0.06), with: .color(.white.opacity(0.28)))
+        if parts.contains(.body) {
+            c.fill(bodyPath, with: .linearGradient(
+                Gradient(colors: [swift(base.adjusted(by: 0.18)), swift(base), swift(base.adjusted(by: -0.12))]),
+                startPoint: CGPoint(x: body.midX, y: body.minY),
+                endPoint: CGPoint(x: body.midX, y: body.maxY)))
+            var inside = c
+            inside.clip(to: bodyPath)
+            inside.stroke(bodyPath, with: .color(.black.opacity(0.18)), lineWidth: w * 0.12)
+            let highlight = shape == .triangle
+                ? CGRect(x: body.midX - w * 0.09, y: body.minY + h * 0.3, width: w * 0.16, height: h * 0.1)
+                : CGRect(x: body.minX + w * 0.12, y: body.minY + h * 0.08, width: w * 0.28, height: h * 0.12)
+            inside.fill(Path(roundedRect: highlight, cornerRadius: h * 0.06), with: .color(.white.opacity(0.28)))
 
-        if pose.pulse > 0 {
-            c.stroke(bodyPath, with: .color(.red.opacity(0.85 * pose.pulse)), lineWidth: max(1.5, w * 0.05))
+            if pose.pulse > 0 {
+                c.stroke(bodyPath, with: .color(.red.opacity(0.85 * pose.pulse)), lineWidth: max(1.5, w * 0.05))
+            }
         }
 
-        drawEyes(pose, body: face, in: &c)
+        if parts.contains(.eyes) { drawEyes(pose, body: face, in: &c) }
+        guard parts.contains(.face) else { return }
         if pose.mouthOpen > 0 { drawMouth(pose.mouthOpen, face: face, in: &c) }
         drawBadge(pose, body: body, in: &c)
 

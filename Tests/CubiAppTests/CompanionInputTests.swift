@@ -236,23 +236,6 @@ struct CompanionInputTests {
         #expect(events() == [.look, .look])
     }
 
-    /// Typing is asleep: a cat's own input never counts as typing, however long it is checked, and adds
-    /// nothing of typing (nothing is asked of the system about keys).
-    @Test func theDefaultInputNeverCountsAsTyping() throws {
-        let c = Companions(defaults: nil, showsWindows: false)
-        c.ask("p", name: "Plugin", show: true, color: nil)
-        let pet = try #require(c.pets["p"])
-        #expect(pet.input.secondsSinceKey() == .infinity)
-        #expect(!CompanionInputMotion.typing(secondsSinceKey: pet.input.secondsSinceKey()))
-        var events: [CompanionInput.Event] = []
-        pet.input.onInput = { events.append($0) }
-        pet.pointer = { CGPoint(x: -100_000, y: 100_000) }
-        for _ in 0..<5 { pet.track() }
-        #expect(pet.input.typing == false && !events.contains(.typingStarted))
-        #expect(keys(pet.layers.tail, "typing").isEmpty && keys(pet.layers.container, "typing").isEmpty)
-        c.hide("p")
-    }
-
     @Test func withReduceMotionNothingIsAdded() throws {
         let c = Companions(defaults: nil, showsWindows: false)
         c.ask("p", name: "Plugin", show: true, color: nil)

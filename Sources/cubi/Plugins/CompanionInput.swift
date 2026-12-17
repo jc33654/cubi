@@ -6,16 +6,18 @@ import CubiKit
 /// at the keyboard while the user types; typing flicks its tail, narrows its eyes and sinks its body a
 /// little. Held by the cat's Pet and told what the pointer and the keyboard are on each of its checks;
 /// it adds animations only when something changes: the eyes' target moving past BotModel.lookStep, or
-/// typing starting or stopping. Typing is asleep for now: nothing tells it when a key was pressed (see
-/// secondsSinceKey), so only the eyes on the pointer play; the typing code waits for a way to know.
+/// typing starting or stopping. Whether the user types is only how long since a key was pressed, anywhere
+/// on the system (see secondsSinceKey): never which key, nothing kept or sent.
 @MainActor
 final class CompanionInput {
     enum Event: Equatable { case look, typingStarted, typingStopped }
 
-    /// Seconds since a key was last pressed (anywhere): never, for now; a test's own. Whether the system's
-    /// count of seconds since the last key asks for a permission of its own, and what it gives without one,
-    /// is not yet known; until it is, and it is decided to read it at all, nothing about keys is read.
-    var secondsSinceKey: () -> Double = { .infinity }
+    /// Seconds since a key was last pressed, anywhere on the system: the system's; a test's own. Measured
+    /// 12-17 with a scratch probe (its own bundle id, launched by LaunchServices, no Input Monitoring), not
+    /// with Cubi itself: the call asks tccd once (kTCCServiceListenEvent, preflight=yes: asks, never prompts),
+    /// which an AppKit app already does as NSApplication starts, so no further request is made; without the
+    /// permission it still gives the real seconds; the Input Monitoring list stayed empty.
+    var secondsSinceKey: () -> Double = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) }
     /// Each change as it is played: for a test or a probe that counts them.
     var onInput: ((Event) -> Void)?
 

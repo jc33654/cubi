@@ -88,6 +88,20 @@ private func over(_ top: Pixels, _ bottom: Pixels) async -> Pixels {
     return Pixels(bytes: out)
 }
 
+/// How many pixels differ by more than `by` in some channel from the one mirrored across the middle.
+@concurrent
+private func unlikeTheirMirror(_ p: Pixels, width w: Int, by: Int) async -> Int {
+    let h = p.bytes.count / 4 / w
+    var count = 0
+    for y in 0..<h {
+        for x in 0..<w {
+            let i = (y * w + x) * 4, j = (y * w + (w - 1 - x)) * 4
+            if (0..<4).contains(where: { abs(Int(p.bytes[i + $0]) - Int(p.bytes[j + $0])) > by }) { count += 1 }
+        }
+    }
+    return count
+}
+
 @MainActor
 @Suite(.serialized)
 struct BotPainterPartsTests {
@@ -137,6 +151,21 @@ struct BotPainterPartsTests {
             }
         }
         print("layers worst: \(worst)")
+    }
+
+    /// The ears alone are each other's mirror: a missing or misplaced one shows. Not pixel for pixel (their
+    /// anti-aliased edges differ by up to 6 here, 12-17), so what counts is a difference over 64, which an
+    /// edge's rounding is far from and a missing ear's ~255 far past.
+    @Test func theEarsAloneAreEachOthersMirror() async throws {
+        for earsBack in [0.0, 0.3, 1.0] {
+            var pose = BotPose()
+            pose.cat = CatPose(tail: 0.4, earsBack: earsBack)
+            let ears = try await render(96) { BotPainter.draw(pose, color: RGB(r: 0.29, g: 0.56, b: 0.89), in: &$0, size: $1, parts: .ears) }
+            let off = await unlikeTheirMirror(ears, width: 192, by: 64)
+            print("ears earsBack \(earsBack): \(off) pixels differ from their mirror by more than 64")
+            #expect(off == 0, "earsBack \(earsBack): \(off) pixels")
+            #expect(ears.bytes.contains { $0 != 0 }, "earsBack \(earsBack): ears drawn")
+        }
     }
 
     @Test func aPartAloneIsNotTheWhole() async throws {

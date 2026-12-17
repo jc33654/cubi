@@ -54,31 +54,49 @@ extension IconRenderer {
     }
 
     /// Design (75d): Cubi Cat as a `companion` would draw it, `idle` or taking `knock`, `zap`, `shake`,
-    /// `face` (CompanionMotion) with a bubble beside it. CUBI_RENDER_T the moment (default 0, or a
-    /// second into the face), CUBI_RENDER_REDUCE=1, CUBI_RENDER_COLOR (default yellow),
-    /// CUBI_RENDER_BG.
+    /// `face` (CompanionMotion) with a bubble beside it; `layers` is `idle` as CompanionLayers shows it
+    /// (its layers set to that moment), in the same place, to compare with `idle` pixel for pixel.
+    /// CUBI_RENDER_T the moment (default 0, or a second into the face), CUBI_RENDER_REDUCE=1 (not for
+    /// `layers`), CUBI_RENDER_COLOR (default yellow), CUBI_RENDER_BG.
     @MainActor
     static func renderCompanion(_ effect: String, to path: String, colorScheme: ColorScheme? = nil) -> Bool {
         let env = ProcessInfo.processInfo.environment
-        guard effect == "idle" || ServiceProtocol.effects.contains(effect) || effect == "face" else {
+        guard effect == "idle" || effect == "layers" || ServiceProtocol.effects.contains(effect) || effect == "face" else {
             FileHandle.standardError.write(Data("cubi: unknown companion pose \(effect)\n".utf8))
             return false
         }
         let t = env["CUBI_RENDER_T"].flatMap(Double.init) ?? (effect == "face" ? 1 : 0)
         let reduce = env["CUBI_RENDER_REDUCE"] == "1"
-        let (pose, rainbow) = effect == "idle"
+        let (pose, rainbow) = effect == "idle" || effect == "layers"
             ? (CompanionMotion.idle(at: t, reduceMotion: reduce), NudgeMotion.Rainbow())
             : CompanionMotion.react(effect: effect, at: t, reduceMotion: reduce)
         let index = env["CUBI_RENDER_COLOR"].flatMap(Int.init).flatMap { SessionPalette.colors.indices.contains($0) ? $0 : nil } ?? 7
-        let side = 72 / 0.8
+        let side = CompanionLayers.side
+        var layered: CGImage?
+        if effect == "layers" {
+            let layers = CompanionLayers(color: SessionPalette.colors[index], scale: 2)
+            layers.set(at: t)
+            guard let picture = layers.picture(scale: 2) else {
+                FileHandle.standardError.write(Data("cubi: the layers drew nothing\n".utf8))
+                return false
+            }
+            layered = picture
+        }
         // Room right of the cat for its tail.
         let view = HStack(alignment: .bottom, spacing: 8) {
-            if effect != "idle" {
+            if effect != "idle" && effect != "layers" {
                 NudgeBubble(title: ServiceOverlay.title(effect: effect, from: "alpha"), plugin: "LAN Nudge").padding(.bottom, 20)
             }
-            NudgeCubi(pose: pose, color: SessionPalette.colors[index])
-                .frame(width: side, height: side)
-                .rainbowMouth()
+            Group {
+                if let layered {
+                    // The box (catRoom × side) on the same centre as NudgeCubi's canvas, past the frame as its cat is.
+                    Image(decorative: layered, scale: 2)
+                } else {
+                    NudgeCubi(pose: pose, color: SessionPalette.colors[index])
+                }
+            }
+            .frame(width: side, height: side)
+            .rainbowMouth()
         }
         .padding(.trailing, 40)
         .padding(.leading, 40)

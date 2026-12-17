@@ -13,6 +13,7 @@ extension CompanionLayers {
         let v = CompanionKeyframes.values(at: t)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        resetInput()
         tail.transform = CATransform3DMakeRotation(-CGFloat(v.tail), 0, 0, 1)   // BotPainter turns clockwise; CA's z is counter-clockwise
         eyesOpen.transform = CATransform3DMakeScale(1, v.eyeScaleY, 1)
         eyesOpen.opacity = v.arc ? 0 : 1

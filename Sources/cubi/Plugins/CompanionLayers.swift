@@ -23,7 +23,13 @@ final class CompanionLayers {
     /// The whole cat: the stretch's scale and lift, and the cat's one shadow.
     let container = CALayer()
     let tail = CALayer(), ears = CALayer(), body = CALayer(), eyesOpen = CALayer(), eyesArc = CALayer(), face = CALayer()
-    var layers: [CALayer] { [container, tail, ears, body, eyesOpen, eyesArc, face] }
+    /// The eyes' parents: where they look (position) and, the open ones', how narrowed they are while the
+    /// user types (scale.y), apart from the blink on the eyes themselves, so the two multiply.
+    let eyesOpenSquint = CALayer(), eyesArcSquint = CALayer()
+    var layers: [CALayer] { [container, tail, ears, body, eyesOpenSquint, eyesOpen, eyesArcSquint, eyesArc, face] }
+    /// Where the eyes' parents and the container stand at rest (their model positions after pinning):
+    /// looking and typing move them, and anything that stops the cat puts them back.
+    let eyesRest: CGPoint, containerRest: CGPoint
 
     /// When the cat was born: the motions' times count from it, as CompanionMotion.idle's.
     let born: Date
@@ -64,6 +70,9 @@ final class CompanionLayers {
         root = CGPoint(x: o + cx + w * 0.36, y: o + cy + h * 0.22)
         eyeY = o + cy - h * 0.04
         centre = CGPoint(x: o + cx, y: o + cy)
+        // pin's position for a layer the size of the box: the point itself, y up.
+        eyesRest = CGPoint(x: centre.x, y: box - eyeY)
+        containerRest = CGPoint(x: centre.x, y: box - centre.y)
 
         stage.frame = CGRect(x: 0, y: 0, width: box, height: box)
         container.frame = stage.bounds
@@ -74,17 +83,23 @@ final class CompanionLayers {
         container.shadowOffset = CGSize(width: 0, height: -4)   // y up here; NudgeCubi's y: 4 is down
         var arcPose = restPose
         arcPose.eyeShape = .closedArc
-        for (layer, parts, pose) in [(tail, BotPainter.Parts.tail, restPose), (ears, .ears, restPose), (body, .body, restPose),
-                                     (eyesOpen, .eyes, restPose), (eyesArc, .eyes, arcPose), (face, .face, restPose)] {
+        for (layer, parts, pose, parent) in [(tail, BotPainter.Parts.tail, restPose, nil), (ears, .ears, restPose, nil), (body, .body, restPose, nil),
+                                             (eyesOpen, .eyes, restPose, eyesOpenSquint), (eyesArc, .eyes, arcPose, eyesArcSquint),
+                                             (face, .face, restPose, nil)] {
             layer.frame = container.bounds
             layer.contentsScale = scale
             layer.contents = Self.image(pose, color: color, parts: parts, scale: scale)
-            container.addSublayer(layer)
+            if let parent {
+                parent.frame = container.bounds
+                parent.addSublayer(layer)
+                container.addSublayer(parent)
+            } else {
+                container.addSublayer(layer)
+            }
         }
         eyesArc.opacity = 0
         pin(tail, at: root)
-        pin(eyesOpen, at: CGPoint(x: centre.x, y: eyeY))
-        pin(eyesArc, at: CGPoint(x: centre.x, y: eyeY))
+        for eyes in [eyesOpen, eyesArc, eyesOpenSquint, eyesArcSquint] { pin(eyes, at: CGPoint(x: centre.x, y: eyeY)) }
         pin(container, at: centre)
     }
 
@@ -164,6 +179,19 @@ final class CompanionLayers {
     private func clear() {
         cancelPending()
         layers.forEach { $0.removeAllAnimations() }
+        resetInput()
+    }
+
+    /// What looking and typing set directly back at rest: the eyes' parents where they were pinned and
+    /// not narrowed, the container where it was pinned. The stretch's transform is not theirs.
+    func resetInput() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        eyesOpenSquint.position = eyesRest
+        eyesArcSquint.position = eyesRest
+        eyesOpenSquint.transform = CATransform3DIdentity
+        container.position = containerRest
+        CATransaction.commit()
     }
 
     private func schedule(_ m: Motion, start: Double, length: Double) {

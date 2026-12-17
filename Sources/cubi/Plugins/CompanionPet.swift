@@ -17,6 +17,8 @@ final class Pet {
     var onDoubleClick: () -> Void = {}
     /// Where the pointer is (AppKit's screen coordinates): the system's; a test's own.
     var pointer: () -> CGPoint = { NSEvent.mouseLocation }
+    /// Its eyes on the pointer and the keyboard (CompanionInput): told on each check of the pointer.
+    let input = CompanionInput()
     /// The pointer is checked against the cat and the bubble this often (as the sticky card's).
     static let hoverInterval = ServiceOverlay.hoverInterval
 
@@ -77,6 +79,7 @@ final class Pet {
         held = true
         unwatch()
         layers.suspend()
+        input.forget()
     }
 
     /// The screen can be seen again: a shown cat watches the pointer and moves from now.
@@ -104,6 +107,7 @@ final class Pet {
         unwatch()
         ending?.cancel()
         layers.stop()
+        input.forget()
         panel.orderOut(nil)
         panel.contentView = nil
     }
@@ -112,6 +116,7 @@ final class Pet {
     func setReduceMotion(_ reduce: Bool) {
         model.reduceMotion = reduce
         if reduce { layers.stop() } else if shown && model.reaction == nil { layers.start() }
+        input.forget()
     }
 
     /// Another colour: the layers drawn again in it, on the same clock, where the old ones were
@@ -127,6 +132,7 @@ final class Pet {
         old.stop()
         layersHost.layer?.replaceSublayer(old.stage, with: new.stage)
         layers = new
+        input.forget()
         layout()
     }
 
@@ -155,6 +161,7 @@ final class Pet {
         CATransaction.begin()
         model.reaction = reaction
         layers.stop()
+        input.forget()
         layers.stage.isHidden = true
         CATransaction.commit()
         if bubble { showBubble(request, confirm: confirm) }
@@ -237,5 +244,9 @@ final class Pet {
         let take = onCat || onBubble || panel.dragging
         if panel.ignoresMouseEvents == take { panel.ignoresMouseEvents = !take }
         if model.hovering != onCat { model.hovering = onCat }
+        // Its eyes and typing: not with Reduce Motion (as CompanionMotion.idle), nor while a present plays
+        // (SwiftUI draws the cat then). The eyes sit a little above the body's middle.
+        guard !model.reduceMotion, model.reaction == nil else { return }
+        input.tick(layers, dx: mouse.x - catRect.midX, dy: mouse.y - (catRect.midY + CompanionLayers.side * 0.05), now: model.clock(Date()))
     }
 }

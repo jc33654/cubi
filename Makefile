@@ -17,7 +17,7 @@ TEST_FLAGS := -Xswiftc -F$(CLT_FW) -Xlinker -F$(CLT_FW) -Xlinker -rpath -Xlinker
 test:
 	swift test $(TEST_FLAGS)
 
-# The build --probe-present runs from: Packaging/probe-Info.plist embedded (its own bundle id and
+# The build --probe-present and --probe-companion run from: Packaging/probe-Info.plist embedded (its own bundle id and
 # LSUIElement), so it neither shares Cubi's settings nor checks in as an ordinary app that takes
 # focus. Its own scratch path: the .build that bundle and install use never gets the section.
 probe:

@@ -80,6 +80,10 @@ if let i = at("--probe-present") {
     PresentProbe.run(arguments[i + 1])
 }
 
+// One real cat for the M batch, its pointer and keyboard made up, nothing written (CompanionProbe):
+//   --probe-companion [--seconds N] [--pointer still|circle] [--typing off|on] [--offscreen]
+if let i = at("--probe-companion") { CompanionProbe.run(arguments, at: i) }
+
 // Offline picture of a tool plugin's panel, real web view and bridge, window kept off screen:
 //   --render-panel <tool id> <out.png> [--dark] [--height N] [--eval JS] [--with-service]   (JS runs after load, the shot 2 s later; point the plugin at test data with its own env, e.g. CUBI_SPRINT_DIR)
 // Both renders are dry runs for the plugins they run: CUBI_RENDER tells a plugin not to write its

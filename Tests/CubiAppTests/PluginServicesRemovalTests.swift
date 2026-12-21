@@ -42,6 +42,9 @@ final class Scratch {
         try Data(manifest.utf8).write(to: folder.appendingPathComponent("manifest.json"))
 
         defaults = try #require(UserDefaults(suiteName: suiteName))
+        // What a test process that crashed before its cleanUp left in this suite (defaults outlive the process):
+        // the next run starts from nothing.
+        defaults.removePersistentDomain(forName: suiteName)
         registry = PluginRegistry(defaults: defaults, directory: plugins)
         var env = ProcessInfo.processInfo.environment
         env["HOME"] = root.appendingPathComponent("home").path

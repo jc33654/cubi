@@ -98,6 +98,25 @@ struct PluginInstallerTests {
         try await s.waitFor { s.runs == 1 && s.services.entries["svc"] != nil }
     }
 
+    /// A test process that crashed after an install and before its cleanUp left that install's record in this
+    /// suite (the same version, its own zip), and its switches: the next Scratch starts without them, and the
+    /// same update goes in. The switch is read once, when the registry is made: the suite is emptied before.
+    @Test func aRecordACrashedRunLeftDoesNotReachTheNextScratch() async throws {
+        let leftover = try #require(UserDefaults(suiteName: suite))
+        leftover.set(["svc": ["version": "0.2.0", "zipSHA256": String(repeating: "0", count: 64), "treeSHA256": String(repeating: "0", count: 64)]],
+                     forKey: PluginRegistry.installedKey)
+        leftover.set(["svc": false], forKey: PluginRegistry.enabledKey)
+        let s = try Scratch(script: "while read l; do :; done\nexit 0", suite: suite)
+        defer { s.cleanUp() }
+        #expect(s.registry.installRecord("svc") == nil)
+        #expect(s.registry.isEnabled("svc"))
+        let release = try Release(s, version: "0.2.0")
+
+        let result = await s.registry.install("svc", services: s.services, panels: nil, confirm: { _ in true }, catalog: [release.entry], effects: release.effects(s))
+        #expect(result == .success(.init(version: PluginVersion("0.2.0")!, fresh: false)))
+        #expect(s.installedVersion == "0.2.0")
+    }
+
     /// A first install lands with both switches off, whatever a copy thrown away outside Cubi left "on",
     /// and nothing starts it.
     @Test func aFreshInstallLandsWithBothSwitchesOffAndDoesNotStart() async throws {

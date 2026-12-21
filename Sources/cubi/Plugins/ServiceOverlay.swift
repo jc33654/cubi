@@ -36,15 +36,21 @@ final class ServiceOverlay {
     let companions: CompanionStage
     var companionTaking: String?
     var companionClosing: Task<Void, Never>?
+    /// How a present's seconds on the cat are waited out: Task.sleep in the app, a test's own clock in
+    /// tests. Runs inside companionClosing, so cancelling that ends the wait at once, as Task.sleep does.
+    typealias Wait = @Sendable (Duration) async -> Void
+    static let sleeping: Wait = { try? await Task.sleep(for: $0) }
+    let wait: Wait
     /// A sticky one waiting for 確認 beside the companion (and who sent it), to move to the card if
     /// the companion goes off the Space in front.
     var companionWait: (request: ServiceProtocol.Present, sender: Sender)?
     private var observers: [NSObjectProtocol] = []
     private var lockObservers: [NSObjectProtocol] = []
 
-    /// `companions`: the services' Cubi Cats; none until they are drawn.
-    init(companions: CompanionStage = NoCompanions()) {
+    /// `companions`: the services' Cubi Cats; none until they are drawn. `wait`: see Wait.
+    init(companions: CompanionStage = NoCompanions(), wait: @escaping Wait = ServiceOverlay.sleeping) {
         self.companions = companions
+        self.wait = wait
         companions.onGone = { [weak self] in self?.companionGone($0) }
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in

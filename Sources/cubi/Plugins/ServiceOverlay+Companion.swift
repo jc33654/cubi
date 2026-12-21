@@ -15,8 +15,8 @@ extension ServiceOverlay {
         if request.sticky { companionWait = (request, sender) }
         Sounds.play(Self.cue(effect: request.effect))
         companionClosing?.cancel()
-        companionClosing = request.sticky ? nil : Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(Int(request.seconds * 1000)))
+        companionClosing = request.sticky ? nil : Task { @MainActor [weak self, wait] in
+            await wait(.milliseconds(Int(request.seconds * 1000)))
             guard !Task.isCancelled, let self, self.companionTaking == id else { return }
             self.companionTaking = nil
         }

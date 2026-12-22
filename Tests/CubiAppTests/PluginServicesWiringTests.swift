@@ -25,10 +25,14 @@ final class ServiceRig {
     /// What `present` answers: nil (drawn), "busy" or "unavailable".
     var presentAnswer: String?
     var states: [JSONValue] = []
+    /// What `companion` was given: plugin id, its name, show, color.
+    var companions: [(id: String, name: String, show: Bool, color: Int?)] = []
     /// cubi.log's size when this rig was made: only what comes after is this run's (the log outlives runs).
     private let logStart: UInt64
 
-    init(_ id: String, events: [String], restart: String = "never", script: String,
+    /// `features`: nil gives PluginServices none, so it keeps its own default.
+    init(_ id: String, name: String? = nil, events: [String], restart: String = "never", script: String,
+         features: [String]? = nil,
          disclaim: ServiceProcess.Disclaim? = ServiceProcess.systemDisclaim) throws {
         self.id = id
         let fm = FileManager.default
@@ -43,7 +47,7 @@ final class ServiceRig {
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sh.path)
         let list = events.map { "\"\($0)\"" }.joined(separator: ", ")
         let manifest = """
-        {"schema": 1, "kind": "tool", "id": "\(id)", "name": "\(id)", "panel": {"file": "index.html"},
+        {"schema": 1, "kind": "tool", "id": "\(id)", "name": "\(name ?? id)", "panel": {"file": "index.html"},
          "commands": {"date": {"run": ["/bin/date"]}},
          "service": {"run": ["$plugin/svc.sh"], "restart": "\(restart)", "events": [\(list)]}}
         """
@@ -52,14 +56,20 @@ final class ServiceRig {
         registry = PluginRegistry(defaults: defaults, directory: root.appendingPathComponent("plugins"))
         var env = ProcessInfo.processInfo.environment
         env["HOME"] = root.appendingPathComponent("home").path
-        services = PluginServices(registry: registry,
-                                  notice: { [unowned self] lines, _ in notices.append(lines) },
-                                  present: { [unowned self] request, sender in
-                                      presents.append(request)
-                                      senders.append(sender)
-                                      return presentAnswer
-                                  },
-                                  restartDelay: { _ in .milliseconds(50) }, environment: env, disclaim: disclaim)
+        let notice: ([String], String?) -> Void = { [unowned self] lines, _ in notices.append(lines) }
+        let present: (ServiceProtocol.Present, ServiceOverlay.Sender) -> String? = { [unowned self] request, sender in
+            presents.append(request)
+            senders.append(sender)
+            return presentAnswer
+        }
+        let companion: (String, String, Bool, Int?) -> Void = { [unowned self] in companions.append(($0, $1, $2, $3)) }
+        services = if let features {
+            PluginServices(registry: registry, notice: notice, present: present, companion: companion, features: features,
+                           restartDelay: { _ in .milliseconds(50) }, environment: env, disclaim: disclaim)
+        } else {
+            PluginServices(registry: registry, notice: notice, present: present, companion: companion,
+                           restartDelay: { _ in .milliseconds(50) }, environment: env, disclaim: disclaim)
+        }
         services.onState = { [unowned self] _, state in states.append(state) }
         registry.setServiceOn(id, true)
     }
@@ -200,5 +210,51 @@ struct PluginServicesWiringTests {
         try await r.waitFor { r.services.entries["wire-state"]?.process == nil }   // ended (the entry may stay for its status)
         #expect(r.services.state(of: "wire-state") == nil)
         #expect(r.states.suffix(2) == [.object(["a": .number(2)]), .null])
+    }
+
+    /// The Cubi this build makes leaves `companion` out of what it offers: a companion line is not handed
+    /// to the desktop cat, a line is logged.
+    @Test func withTheFeaturesItOffersACompanionLineIsDroppedAndLogged() async throws {
+        let r = try ServiceRig("wire-comp-off", events: ["companion", "log"], script: #"""
+        printf '%s\n' '{"type":"companion","show":true}' '{"type":"log","text":"done"}'
+        """# + "\n" + keepStdin)
+        defer { r.cleanUp() }
+        r.start()
+        try await r.waitFor { r.log().contains { $0.hasSuffix(": done") } }
+        #expect(r.companions.isEmpty)
+        #expect(r.log().contains { $0.contains("features 沒有 companion") })
+    }
+
+    /// Offered: the line reaches the cat with the plugin's id, its name, show and color, and nothing is logged about it.
+    @Test func offeredACompanionLineReachesTheCat() async throws {
+        let r = try ServiceRig("wire-comp-on", name: "Comp Name", events: ["companion", "log"], script: #"""
+        printf '%s\n' '{"type":"companion","show":true,"color":3}' '{"type":"companion","show":false}' '{"type":"log","text":"done"}'
+        """# + "\n" + keepStdin, features: ["face", "sticky", "companion"])
+        defer { r.cleanUp() }
+        r.start()
+        try await r.waitFor { r.log().contains { $0.hasSuffix(": done") } }
+        try #require(r.companions.count == 2)
+        #expect(r.companions[0] == ("wire-comp-on", "Comp Name", true, 3))
+        #expect(r.companions[1] == ("wire-comp-on", "Comp Name", false, nil))
+        #expect(!r.log().contains { $0.contains("companion") })
+    }
+
+    /// Offered or not, a companion line without `show` goes the way every broken line goes.
+    @Test func aBrokenCompanionLineIsLoggedAndNotHandedOn() async throws {
+        let r = try ServiceRig("wire-comp-bad", events: ["companion", "log"], script: #"""
+        printf '%s\n' '{"type":"companion","color":3}' '{"type":"log","text":"done"}'
+        """# + "\n" + keepStdin, features: ["face", "sticky", "companion"])
+        defer { r.cleanUp() }
+        r.start()
+        try await r.waitFor { r.log().contains { $0.hasSuffix(": done") } }
+        #expect(r.companions.isEmpty)
+        #expect(r.log().contains { $0.contains("show") && $0.contains("必填") })
+    }
+
+    /// Given no features, the gate reads the very list `hello` sends, so the two cannot disagree.
+    @Test func theDefaultFeaturesAreTheOnesHelloSends() throws {
+        let r = try ServiceRig("wire-comp-default", events: ["log"], script: keepStdin)
+        defer { r.cleanUp() }
+        #expect(r.services.features == ServiceProtocol.features)
     }
 }

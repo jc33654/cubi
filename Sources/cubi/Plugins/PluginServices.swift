@@ -12,6 +12,10 @@ final class PluginServices {
     private let notice: ([String], String?) -> Void
     /// A `present` and who sent it: nil when it was drawn, otherwise the `presented` failure.
     private let present: (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?
+    /// A `companion` line (plugin id, its name, show, color): only while `features` offers `companion`.
+    private let companion: (String, String, Bool, Int?) -> Void
+    /// What this Cubi offers services: `hello` says ServiceProtocol.features; tests give their own.
+    let features: [String]
     /// A service's `state`, for its plugin's open panel.
     var onState: (String, JSONValue) -> Void = { _, _ in }
     /// A plugin's service ended (stopped, crashed or quit): what it put up waiting for 確認 goes.
@@ -34,12 +38,16 @@ final class PluginServices {
 
     init(registry: PluginRegistry, notice: @escaping ([String], String?) -> Void,
          present: @escaping (ServiceProtocol.Present, ServiceOverlay.Sender) -> String?,
+         companion: @escaping (String, String, Bool, Int?) -> Void = { _, _, _, _ in },
+         features: [String] = ServiceProtocol.features,
          restartDelay: @escaping (Duration) -> Duration = { $0 },
          environment: [String: String] = ProcessInfo.processInfo.environment,
          disclaim: ServiceProcess.Disclaim? = ServiceProcess.systemDisclaim) {
         self.registry = registry
         self.notice = notice
         self.present = present
+        self.companion = companion
+        self.features = features
         self.restartDelay = restartDelay
         self.environment = environment
         self.disclaim = disclaim
@@ -193,9 +201,11 @@ final class PluginServices {
                     CubiLog.write("service \(id) notice: \(ServiceProtocol.quoted(title)) — \(ServiceProtocol.quoted(body, limit: ServiceProtocol.bodyLimit))")
                 }
                 notice(ServiceProtocol.noticeLines(title: title, plugin: entry.tool.displayName), sound)
-            case .success(.companion):
-                // Until the desktop Cubi is drawn, `features` does not offer it.
-                problem(entry, "這個 Cubi 還不會畫常駐畫面（hello 的 features 沒有 companion），丟掉")
+            case .success(.companion(let show, let color)):
+                guard features.contains("companion") else {
+                    return problem(entry, "這個 Cubi 還不會畫常駐畫面（hello 的 features 沒有 companion），丟掉")
+                }
+                companion(id, entry.tool.displayName, show, color)
             case .success(.reply(let callID, let ok, let out)):
                 guard entry.answer(callID, CallResult(ok: ok, out: out, err: nil)) else {
                     return problem(entry, "reply 的 id \(callID) 沒有在等的 call（已逾時或沒送過），丟掉")

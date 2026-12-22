@@ -126,7 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 island?.showBriefly()
                 if let sound { Sounds.play(ServiceOverlay.cue(sound: sound)) }
             },
-            present: { [overlay] request, sender in overlay.show(request, from: sender) })
+            present: { [overlay] request, sender in overlay.show(request, from: sender) },
+            companion: { [overlay] id, name, show, color in overlay.companion(id, name: name, show: show, color: color) })
         self.services = services
         services.onServiceEnded = { [overlay] in overlay.serviceEnded($0) }
         overlay.companions.open = { [toolPanels] in toolPanels.show($0) }

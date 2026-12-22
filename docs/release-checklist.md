@@ -11,7 +11,7 @@
 
 v0.3.0 跟 `jc33654/cubi-sprint` 的 v0.1.0、`jc33654/cubi-lan-nudge` 的 v0.1.0 一起發，照這個順序。Cubi README、CHANGELOG、docs 裡的這兩個 repo 名稱已經換成連結（`git grep -n 'jc33654/cubi-sprint\|jc33654/cubi-lan-nudge'` 找得到全部），兩個 repo 公開之前連結會是 404。兩個 repo 最晚要在第一次從網路安裝之前公開：私人 repo 的 Release，`curl` 安裝拿不到（推論）。本機試裝（下面「4. 本機試裝這個 zip」那一節）時先放套件、再 `make run`：反過來 Cubi 會照舊的套件清單啟動。
 
-**這版包含**：CHANGELOG v0.3.0 列的全部項目，其中背景服務提醒的後半段是 a982166（協定擴充：features、sticky、confirmed）、b53f3c1（Cubi Cat 畫法）、806c4ba（做鬼臉、點確認才消失）、0c12823（做鬼臉改畫法），耗電改善是 5d40a21，以及 sprint 搬出 Cubi 的原始碼。**不含桌面上常駐的 Cubi Cat（`companion`）**：`features` 只有 `face`、`sticky`，收到 `companion` 只寫 log。發版前確認 `Sources/CubiKit/ServiceProtocol.swift` 的 `features` 仍是這兩個。
+**這版包含**：CHANGELOG v0.3.0 列的全部項目，其中背景服務提醒的後半段是 a982166（協定擴充：features、sticky、confirmed）、b53f3c1（Cubi Cat 畫法）、806c4ba（做鬼臉、點確認才消失）、0c12823（做鬼臉改畫法），耗電改善是 5d40a21，以及 sprint 搬出 Cubi 的原始碼。v0.3.0 不含桌面上常駐的 Cubi Cat（`companion`）：那一版的 `features` 只有 `face`、`sticky`，收到 `companion` 只寫 log。0.4.0 起有（experimental），發版前確認 `Sources/CubiKit/ServiceProtocol.swift` 的 `features` 是 `face`、`sticky`、`companion` 這三個。
 
 **發版日之前（前一天做完）**：把只有在 GitHub 上跑過才知道會不會過的事先做掉，發版當天只剩打 tag 與確認。
 

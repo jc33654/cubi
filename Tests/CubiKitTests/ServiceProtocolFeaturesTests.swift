@@ -19,11 +19,11 @@ private func n(_ x: Double) -> JSONValue { .number(x) }
 private let present: [String: JSONValue] = ["type": s("present"), "id": n(3), "effect": s("knock"), "from": s("knock")]
 
 @Test func helloSaysTheProtocolAndWhatThisCubiCanDo() throws {
-    #expect(P.hello() == "{\"features\":[\"face\",\"sticky\"],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
+    #expect(P.hello() == "{\"features\":[\"face\",\"sticky\",\"companion\"],\"protocol\":\(P.version),\"type\":\"hello\"}\n")
     let hello = try JSONDecoder().decode(JSONValue.self, from: Data(P.hello().utf8))
     #expect(hello["features"] == .array(P.features.map(JSONValue.string)))
-    // Each feature comes with its drawing: the face and sticky are drawn, the companion not yet.
-    #expect(P.features == ["face", "sticky"])
+    // Each feature comes with its drawing: the face, sticky and the desktop cat are all drawn.
+    #expect(P.features == ["face", "sticky", "companion"])
     #expect(P.effects.contains("face"))
 }
 

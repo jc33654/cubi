@@ -3,6 +3,7 @@
 ## v0.4.0（未發佈）
 
 - **背景服務不再是實驗中**：manifest 的 `service`、協定（hello、log、state、notice、present，包括做鬼臉 `face` 與超～醒目 `loud`、call／reply／confirmed）與面板的 `service.*` 升成 stable；`companion` 仍是 experimental。協定的版本規則與「上限不會調低」見 reference.md 的「相容承諾」。
+- **桌面上常駐的 Cubi Cat（experimental）**：套件的背景服務送 `companion` 就會在桌面上叫出一隻 Cubi Cat，再送一次 `show: false` 就收起；那個套件的服務停掉、關掉背景服務的開關或移除套件時，貓也會收起。貓平常會晃、眨眼、伸懶腰，眼睛跟著滑鼠，你在打字時會低頭看鍵盤（只問系統離上次按鍵過了幾秒，不讀按了哪個鍵）；開了「減少動態效果」就不動；那個套件的提醒會交給貓演。`hello` 的 `features` 加上 `companion`。Cubi 本身沒有叫出貓的開關，要由套件提供。
 
 ## v0.3.0（2026-12-10）
 

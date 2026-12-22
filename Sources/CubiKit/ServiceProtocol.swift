@@ -24,9 +24,9 @@ public enum ServiceProtocol {
     public static let effects: Set<String> = ["knock", "zap", "shake", "face"]
     /// What this Cubi can do beyond what 0.2 could, told to the service in `hello`: `face` (the
     /// fourth effect, Cubi Cat throwing up a rainbow), `sticky` (a present that waits for 確認 and
-    /// answers `confirmed`); later `companion` (a Cubi that stays on the desktop). Each comes in with
-    /// the drawing that makes it work, so a service never asks for one this Cubi would take and not show.
-    public static let features: [String] = ["face", "sticky"]
+    /// answers `confirmed`), `companion` (a Cubi Cat that stays on the desktop, experimental). Each comes
+    /// in with the drawing that makes it work, so a service never asks for one this Cubi would take and not show.
+    public static let features: [String] = ["face", "sticky", "companion"]
     public static let presentFailures: Set<String> = ["busy", "unavailable"]
     /// A `present`'s message, as LAN Nudge's own limit.
     public static let messageLimit = 60

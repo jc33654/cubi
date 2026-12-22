@@ -9,7 +9,7 @@ private typealias P = ServiceProtocol
 
 @Test func theProtocolsNumbersAreTheOnesReferenceMdPromises() {
     #expect(P.version == 1)
-    #expect(P.features == ["face", "sticky"])
+    #expect(P.features == ["face", "sticky", "companion"])
     #expect(P.lineLimit == 16_384)
     #expect(P.linesPerSecond == 10)
     #expect(P.logsPerMinute == 20)

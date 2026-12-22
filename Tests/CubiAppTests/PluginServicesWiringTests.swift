@@ -212,12 +212,12 @@ struct PluginServicesWiringTests {
         #expect(r.states.suffix(2) == [.object(["a": .number(2)]), .null])
     }
 
-    /// The Cubi this build makes leaves `companion` out of what it offers: a companion line is not handed
-    /// to the desktop cat, a line is logged.
-    @Test func withTheFeaturesItOffersACompanionLineIsDroppedAndLogged() async throws {
+    /// A Cubi that leaves `companion` out of what it offers (0.3): a companion line is not handed to the
+    /// desktop cat, a line is logged.
+    @Test func notOfferedACompanionLineIsDroppedAndLogged() async throws {
         let r = try ServiceRig("wire-comp-off", events: ["companion", "log"], script: #"""
         printf '%s\n' '{"type":"companion","show":true}' '{"type":"log","text":"done"}'
-        """# + "\n" + keepStdin)
+        """# + "\n" + keepStdin, features: ["face", "sticky"])
         defer { r.cleanUp() }
         r.start()
         try await r.waitFor { r.log().contains { $0.hasSuffix(": done") } }
@@ -249,6 +249,18 @@ struct PluginServicesWiringTests {
         try await r.waitFor { r.log().contains { $0.hasSuffix(": done") } }
         #expect(r.companions.isEmpty)
         #expect(r.log().contains { $0.contains("show") && $0.contains("必填") })
+    }
+
+    /// This Cubi offers the cat: with the features it was built with, a companion line reaches the cat.
+    @Test func withTheFeaturesItOffersACompanionLineReachesTheCat() async throws {
+        let r = try ServiceRig("wire-comp-default", events: ["companion", "log"], script: #"""
+        printf '%s\n' '{"type":"companion","show":true,"color":5}' '{"type":"log","text":"done"}'
+        """# + "\n" + keepStdin)
+        defer { r.cleanUp() }
+        r.start()
+        try await r.waitFor { r.log().contains { $0.hasSuffix(": done") } }
+        try #require(r.companions.count == 1)
+        #expect(r.companions[0] == ("wire-comp-default", "wire-comp-default", true, 5))
     }
 
     /// Given no features, the gate reads the very list `hello` sends, so the two cannot disagree.

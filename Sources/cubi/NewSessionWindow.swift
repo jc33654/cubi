@@ -74,9 +74,10 @@ final class NewSessionWindow {
 
     /// `--roles`: none at all; two made-up ones (never the user's), 不帶角色 chosen; one chosen; opened
     /// from a session that was opened in one, continuing it; or the project's last conversation continued.
-    /// `none-continuing`, `none-last`: those two continued with no roles at all.
+    /// `none-continuing`, `none-last`: those two continued with no roles at all. `unreadable`: the role
+    /// file would not load (unread, malformed or from a newer Cubi), so no roles and where to look.
     enum RoleSample: String {
-        case none, unselected, selected, continuing, last
+        case none, unselected, selected, continuing, last, unreadable
         case noneContinuing = "none-continuing", noneLast = "none-last"
 
         /// `--roles <value>` in `arguments` (`firstIndex`: not the first argument); none when absent.
@@ -84,7 +85,7 @@ final class NewSessionWindow {
         init?(arguments: [String]) {
             guard let i = arguments.firstIndex(of: "--roles") else { self = .none; return }
             guard i + 1 < arguments.count, let sample = RoleSample(rawValue: arguments[i + 1]) else {
-                FileHandle.standardError.write(Data("cubi: --roles takes none, unselected, selected, continuing, last, none-continuing or none-last\n".utf8))
+                FileHandle.standardError.write(Data("cubi: --roles takes none, unselected, selected, continuing, last, none-continuing, none-last or unreadable\n".utf8))
                 return nil
             }
             self = sample
@@ -101,12 +102,12 @@ final class NewSessionWindow {
         let home = CubiPaths.home
         let recent = sample == .empty ? [] : ["Projects/alpha", "Projects/beta"].map { home.appendingPathComponent($0).path }
         let blocked = "/"
-        let roles = [.none, .noneContinuing, .noneLast].contains(roleSample) ? [] : sampleRoles
+        let roles = [.none, .noneContinuing, .noneLast, .unreadable].contains(roleSample) ? [] : sampleRoles
         let continuingSession = roleSample == .continuing || roleSample == .noneContinuing
         let from = continuingSession ? recent.first.map { From(id: "s-1", name: "alpha", directory: $0, roleID: "reviewer") } : nil
         let view = NewSessionView(recent: recent, directory: sample == .refused ? blocked : recent.first ?? "", terminal: nil, from: from,
                                   continuing: roleSample == .last || roleSample == .noneLast ? .last : from.map { .session($0.id) } ?? .none,
-                                  roles: roles, rolesUnreadable: false,
+                                  roles: roles, rolesUnreadable: roleSample == .unreadable,
                                   role: roleSample == .selected ? "reviewer" : nil,
                                   refused: sample == .refused ? DirectoryGuard.refusal(blocked)?.message : nil,
                                   onStart: { _ in }, onCancel: {})

@@ -27,7 +27,7 @@ docs/                protocol.md（relay socket 協定）、advanced.md（命令
 | `make install` | 建置、打包、簽章、安裝到 `~/Applications/Cubi.app` |
 | `make run` | 安裝並重啟 app |
 | `make hook-test` | app 沒開時餵 relay 一筆假資料，必須 exit 0 且無輸出 |
-| `make probe` | 建 `--probe-present` 用的 cubi 到 `build/probe/debug/cubi`：內嵌 `Packaging/probe-Info.plist`（bundle id `cc.dotdot.cubi.scratch-probe`、LSUIElement），不跟 Cubi 共用設定，也不會像沒打包的執行檔那樣拿走前景；正式版的 `.build` 不受影響 |
+| `make probe` | 建 `--probe-present` 用的 cubi（`--probe-companion` 也只能從它執行，但還沒有實際跑過，下面說的不拿走前景只在 `--probe-present` 驗過）到 `build/probe/debug/cubi`：內嵌 `Packaging/probe-Info.plist`（bundle id `cc.dotdot.cubi.scratch-probe`、LSUIElement），不跟 Cubi 共用設定，也不會像沒打包的執行檔那樣拿走前景；正式版的 `.build` 不受影響 |
 
 ## 常用的驗證方式
 
@@ -38,6 +38,7 @@ docs/                protocol.md（relay socket 協定）、advanced.md（命令
 - 離線渲染設定頁：`cubi --render-settings <claude|roles|display|sleep|focus|calendar|plugins|scope> out.png [--dark] [--catalog-sample] [--roles-sample <empty|two|broken>]`（`roles` 頁讀 `$HOME/.cubi/roles`、不寫檔，加 `--roles-sample` 改畫範例角色，範例不接任何存放、按鈕什麼都不做；`focus` 頁畫的是虛構的天數，不存檔；`plugins` 頁不連 GitHub，加 `--catalog-sample` 會用範例資料畫出「從 Cubi 安裝」的每一種狀態，視窗加高到 2600，範例只有文字、不能安裝）。讀這台機器真的設定，不建立 Notifier、不寫設定（會建 plugins 目錄、寫一行 log）。視窗在螢幕外、不是作用中視窗，所以按鈕與開關畫成灰色，強調色要真機看。
 - 離線渲染開新 session 視窗：`cubi --render-new-session out.png [--dark] [--empty | --refused] [--roles none|unselected|selected|continuing|last|none-continuing|none-last]`（目錄是 `$HOME/Projects/alpha`、`beta` 這兩個虛構的，不讀真的最近專案；`--empty` 是一個都沒有的樣子；`--refused` 是選了 `/` 按開始後被擋下的樣子，紅字是 DirectoryGuard 的原文；「終端」的「自動」看這台機器有沒有裝 Ghostty；`--roles` 是「角色」那一列的四種樣子，用兩個虛構的角色、不讀真的角色檔：`none` 沒有角色（預設）、`unselected` 有角色但選「不帶角色」、`selected` 選了一個、`continuing` 從島上帶角色的 session 打開並接續它、`last` 接續這個專案上次的對話（角色鎖住）、`none-continuing`／`none-last` 是沒有任何角色時的這兩種接續；視窗在螢幕外、不會到前面）。
 - 真的服務浮層：`build/probe/debug/cubi --probe-present '<present 那一行>'`（先 `make probe`）。會上螢幕、會出聲，用來在一台 Mac 上試點穿、確認、焦點；印出 Cubi 會回給服務的 `presented`／`confirmed`。只能從 `make probe` 的建置跑，其他的 cubi 會印出原因並以 4 結束（沒打包的執行檔一啟動就會被系統推到前景、搶走鍵盤焦點）。
+- 只叫出一隻貓來量：`build/probe/debug/cubi --probe-companion [--seconds N] [--pointer still|circle] [--typing off|on] [--offscreen]`（先 `make probe`）。貓是正式程式的貓（視窗、圖層、眼睛與打字反應），不接任何服務、不寫任何設定，`--seconds` 到了自己結束。游標與鍵盤是它自己算的，不讀真的、也不送任何事件；`--offscreen` 把貓放在所有螢幕之外。每一行以 `probe-companion:` 開頭。結束碼：參數不對 2、不是 `make probe` 的建置 4、`--offscreen` 卻會在或變成在螢幕上 5／6、算出來的游標會落在貓的視窗上 7（那樣視窗會收走你的點擊，所以不顯示就結束）。
 - 重播實錄 payload：`python3 -c 'import json;print(json.dumps(json.load(open("Tests/CubiKitTests/Fixtures/claude-2.1.312/SessionStart-1.json"))["payload"]))' | ~/.cubi/bin/cubi-hook --agent claude-code --event SessionStart`
 - 錄新版 Claude Code 的 payload：先 `make release`（capture 用的是 `.build/release/cubi-hook`），repo 要在 `$HOME/Documents/cubi`（`docs/capture.settings.local.json` 寫死這個路徑，放別處就改它）。把那份 hooks 放進某個專案的 `.claude/settings.local.json`，跑一輪後用 `scripts/import-fixtures.py <版本>` 匯入（會把路徑洗掉）。錄完要把那些 hooks 拿掉，不然該專案的事件會重複觸發：在 `~/Documents/cubi` 錄的可以在設定頁按「移除」（預設只看這個目錄），在別的專案錄的要自己手動刪。
 

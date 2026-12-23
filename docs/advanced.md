@@ -26,6 +26,8 @@ README 講怎麼用；這裡是命令列，以及套件文件的入口，給要�
 ~/Applications/Cubi.app/Contents/MacOS/cubi --new-session ~/proj [--continue | --resume <id>] [--prompt "第一句話"] [--terminal ghostty|terminal]   # 家目錄、根目錄、放金鑰的資料夾會被拒（exit 2）
 ```
 
+`--new-session` 不能指定角色；要帶角色請用開新 session 的視窗（島上的 ＋ 或 ⌘N）。
+
 例：`echo '{"id":"x","name":"PROJ-12 範例","cwd":"/tmp","agent":"claude-code","segments":[]}' | cubi --tool-run sprint session.info -`。
 
 `--tool-run` 跟面板有三處不同：`reveal` 的命令只印出路徑、不在 Finder 選取；沒有時間上限（hook 命令在 app 裡是 20 秒）；每次執行與拒絕不寫進 log。找不到插件時會印出它被拒載的原因。

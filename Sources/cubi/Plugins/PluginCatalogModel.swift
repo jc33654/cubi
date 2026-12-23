@@ -2,8 +2,10 @@ import Foundation
 import CubiKit
 
 /// Settings → 插件 → 從 Cubi 安裝: each catalog plugin's latest release, what is installed, and an install
-/// that stops to show the user what the verified plugin asks for. Owned by SettingsWindow for the app's
-/// life, so the ten-minute cache outlives the window; offline (no GitHub at all) for `--render-settings`.
+/// that stops to show the user what the verified plugin asks for. GitHub is asked only when the user asks
+/// (檢查更新, 再查一次, an install): never by the page coming on screen. Owned by SettingsWindow for the app's
+/// life, so what the last check found outlives the window, and is gone when Cubi quits; offline (no GitHub
+/// at all) for `--render-settings`.
 @MainActor
 @Observable
 final class PluginCatalogModel {
@@ -16,8 +18,6 @@ final class PluginCatalogModel {
     }
     enum Message: Equatable { case failure(String), success(String) }
 
-    static let recheckAfter: TimeInterval = 600
-
     let registry: PluginRegistry
     let entries: [PluginCatalog.Entry]
     let offline: Bool
@@ -25,6 +25,9 @@ final class PluginCatalogModel {
     private(set) var installed: [String: PluginInstall.Installed] = [:]
     private(set) var phase: [String: Phase] = [:]
     private(set) var message: [String: Message] = [:]
+    /// When the last check finished; nil until the user has asked for one in this run of Cubi.
+    private(set) var checkedAt: Date?
+    var isChecking: Bool { latest.values.contains(.checking) }
 
     @ObservationIgnored var tag: @Sendable (String) async -> String? = { await PluginInstall.latestTag(repo: $0) }
     @ObservationIgnored var fetch: (URL, Int) async -> Result<Data, PluginDownload.Failure> = { url, limit in
@@ -32,7 +35,6 @@ final class PluginCatalogModel {
     }
     @ObservationIgnored var trashItem: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     @ObservationIgnored var now: () -> Date = Date.init
-    @ObservationIgnored private var checkedAt: Date?
     /// Whether the page is on screen: a confirmation is only ever asked of someone who can see it.
     @ObservationIgnored private var visible = false
     /// Confirmations waiting on the user, each answered (resumed) once: by the user, or as "no" when the page goes.
@@ -44,12 +46,10 @@ final class PluginCatalogModel {
         self.offline = offline
     }
 
-    /// The page came on screen: what is installed, and the latest releases unless checked in the last ten minutes.
-    func appeared() async {
+    /// The page came on screen: what is installed, read from this Mac. Nothing is asked of GitHub.
+    func appeared() {
         visible = true
         readInstalled()
-        if let checkedAt, now().timeIntervalSince(checkedAt) < Self.recheckAfter { return }
-        await refresh()
     }
 
     /// The page went (another page, the window closed): every confirmation still waiting is a "no".
@@ -58,10 +58,11 @@ final class PluginCatalogModel {
         for id in Array(waiting.keys) { answer(id, false) }
     }
 
-    /// Asks GitHub for every catalog plugin's latest release at once. Never offline.
+    /// Asks GitHub for every catalog plugin's latest release at once: the user pressed 檢查更新 or 再查一次.
+    /// Never offline, and not again while one is under way. Each one leaves a line in the log.
     func refresh() async {
-        guard !offline, !entries.isEmpty else { return }
-        checkedAt = now()
+        guard !offline, !entries.isEmpty, !isChecking else { return }
+        CubiLog.write("catalog: check latest")
         for entry in entries { latest[entry.id] = .checking }
         let tag = self.tag
         let tags = await withTaskGroup(of: (String, String?).self) { group in
@@ -73,6 +74,7 @@ final class PluginCatalogModel {
         for entry in entries {
             latest[entry.id] = tags[entry.id].flatMap { $0.flatMap { PluginVersion(tag: $0) } }.map(Latest.found) ?? .failed
         }
+        checkedAt = now()
         readInstalled()
     }
 

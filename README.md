@@ -177,7 +177,7 @@ open ~/Applications/Cubi.app
 - **專注**：計算專注獎勵（預設關）。所有 session 在忙的時段疊起來、重疊只算一次，一天加總每滿 25 分鐘一顆星星；停頓不歸零，當地午夜重算，Claude 自己跑的受限 session（AI 估點、回顧）不算。打開那一刻才開始算，關著的時間不補，關掉不清除已記的。島收起時右翼「★ N」；點開島，用量那列尾端寫著今天專注多久、再幾分鐘下一個，滑過 ★ 也會說（島上的滑過提示只在瀏海模式有，浮動模式目前不顯示，是已知限制）；這頁看今天和最近 14 天。只存在這台電腦（Cubi 的設定裡，每天合併後的忙碌時段、留 90 天，個數每次從時段重算），不連網，跟 sprint 插件的工時無關。
 - **行事曆**：允許存取、選要寫入的行事曆（給有 tick hook 的插件用；只寫入、標「空閒」）
 - **範圍**：忽略哪些目錄開頭的 session（一行一個，可用 `~`）
-- **插件**：Agents（各 agent plugin 開關、安裝、API key）與工具（開關、開啟面板）；「重新載入」掃 plugins 目錄；每張卡片（內建的 Claude Code 除外）有「移除…」，確認視窗可以勾「同時刪除這個套件的資料」，不勾就保留；「從 Cubi 安裝」區塊目前沒有可以安裝的套件。安裝、更新與移除的細節見 [docs/plugins/install.md](docs/plugins/install.md)
+- **插件**：Agents（各 agent plugin 開關、安裝、API key）與工具（開關、開啟面板）；「重新載入」掃 plugins 目錄；每張卡片（內建的 Claude Code 除外）有「移除…」，確認視窗可以勾「同時刪除這個套件的資料」，不勾就保留；「從 Cubi 安裝」區塊可以安裝與更新 LAN Nudge 與 sprint，下載的檔驗過簽章才裝；Cubi 不會自己查新版本，按「檢查更新」才連到 api.github.com 查，按了安裝或更新才下載。安裝、更新與移除的細節見 [docs/plugins/install.md](docs/plugins/install.md)
 
 ## 角色
 
@@ -217,6 +217,7 @@ open ~/Applications/Cubi.app
 | `~/Library/Application Support/cubi/plugins/` | 插件；`cubi/sprint/` 是 sprint 插件自己的資料 |
 | 你選的行事曆 | 有 tick hook 的插件要求時才寫事件（備註最後一行 `由 Cubi 記錄 · …` 是去重記號） |
 | `~/Library/Logs/cubi.log` | 事件與錯誤 log，出問題先看這裡 |
+| 網路（GitHub） | 設定 › 插件的「從 Cubi 安裝」，只在你按「檢查更新」或安裝／更新的時候：連到 api.github.com、github.com 與 release-assets.githubusercontent.com，送出的內容見 [docs/plugins/install.md](docs/plugins/install.md)。打開設定頁不會連。套件、它們的背景服務與 Claude Code 自己的連線不在這裡 |
 
 你自己原有的 hooks 不會被動；安裝器只追加自己的條目，解除時只刪自己的。設定頁可勾選「同時移除舊的桌面通知 hook」。
 

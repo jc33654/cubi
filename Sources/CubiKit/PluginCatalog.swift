@@ -29,8 +29,14 @@ public enum PluginCatalog {
         }
     }
 
-    /// Filled in once each plugin's key exists (its author generates it; the public half goes here).
-    public static let entries: [Entry] = []
+    /// Each key is the public half of the one its plugin's author made (`scripts/plugin-key.swift generate`,
+    /// docs/plugin-signing.md); each minimum is the first release that carries a `.sig`.
+    public static let entries: [Entry] = [
+        Entry(id: "lan-nudge", name: "LAN Nudge", repo: "jc33654/cubi-lan-nudge", asset: "lan-nudge.zip",
+              publicKey: Data(base64Encoded: "lABpe9FbtrpwmjxWyP5YZxMxbuBk3zm1z5h0ws/Iq6Q=")!, minimumVersion: PluginVersion("0.1.2")!),
+        Entry(id: "sprint", name: "Sprint", repo: "jc33654/cubi-sprint", asset: "sprint.zip",
+              publicKey: Data(base64Encoded: "LVv42uxI57CuLVK0hDI3TEogrUF3ceZvgLnaop1xos0=")!, minimumVersion: PluginVersion("0.2.0")!),
+    ]
 
     public enum Failure: Error, Equatable, Sendable {
         /// The `.sig` is not one line of base64 for 64 bytes.

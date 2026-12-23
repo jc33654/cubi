@@ -25,9 +25,16 @@ enum PluginCatalogSample {
         return tool
     }()
 
+    /// A made-up time, the same in every picture.
+    static let lastChecked = CatalogHeader.lastChecked(Date(timeIntervalSince1970: 1_000_000), timeZone: .gmt)
+
     static var rows: [CatalogRowDisplay] {
         typealias Row = (String, PluginInstall.Installed?, PluginCatalogModel.Latest?, PluginCatalogModel.Phase?, PluginCatalogModel.Message?)
         var cases: [Row] = [
+            ("範例：還沒查、未安裝", .notInstalled, .notChecked, nil, nil),
+            ("範例：還沒查、版本不明", .unknown, .notChecked, nil, nil),
+            ("範例：還沒查、Cubi 裝的", .current(v("0.1.2")), .notChecked, nil, nil),
+            ("範例：還沒查、資料夾改過", .changed(v("0.1.2")), .notChecked, nil, nil),
             ("範例：查詢中", nil, .checking, nil, nil),
             ("範例：查不到最新版", .notInstalled, .failed, nil, nil),
             ("範例：未安裝", .notInstalled, .found(v("0.2.0")), nil, nil),

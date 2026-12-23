@@ -109,8 +109,7 @@ struct Rig {
     func cleanUp() { try? FileManager.default.removeItem(at: root) }
 }
 
-@MainActor @Test func onlyACatalogIdIsInstalledAndTheShippedCatalogIsEmpty() async throws {
-    #expect(PluginCatalog.entries.isEmpty)
+@MainActor @Test func onlyACatalogIdIsInstalledAndTheDefaultCatalogIsTheShippedOne() async throws {
     let r = try Rig(); defer { r.cleanUp() }
     let fake = Fake()
     fake.tags = ["v0.1.2"]
@@ -118,8 +117,11 @@ struct Rig {
         let id = catalog.isEmpty ? "lan-nudge" : "sprint"
         #expect(await PluginInstall.install(id, catalog: catalog, paths: r.paths, effects: fake) == .failure(.notInCatalog))
     }
-    #expect(await PluginInstall.install("lan-nudge", paths: r.paths, effects: fake) == .failure(.notInCatalog))
+    #expect(await PluginInstall.install("not-in-the-catalog", paths: r.paths, effects: fake) == .failure(.notInCatalog))
     #expect(fake.tagCalls == 0 && fake.downloads.isEmpty)
+    // No `catalog:` is the shipped one: lan-nudge is in it, so its release is asked for (this fake serves none).
+    #expect(await PluginInstall.install("lan-nudge", paths: r.paths, effects: fake) == .failure(.download(.status(404))))
+    #expect(fake.tagCalls == 1 && fake.downloads.map { $0.0 } == [r.url("0.1.2")])
 }
 
 @MainActor @Test func aFreshInstallVerifiesUnpacksSwitchesOffAndRecordsTheVersionItVerified() async throws {

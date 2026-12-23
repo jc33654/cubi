@@ -18,6 +18,10 @@ public enum PluginDownload {
     /// to another host makes installs fail with `.hostNotAllowed` until this list follows.
     public static let githubHosts: Set<String> = ["github.com", "release-assets.githubusercontent.com"]
 
+    /// The one header Cubi sets, on every request and again after a redirect: its name, no version. The
+    /// rest (Accept, Accept-Language, Accept-Encoding) are whatever the system's loader adds.
+    public static let userAgent = "Cubi"
+
     public enum Failure: Error, Equatable, Sendable {
         case notHTTPS
         case hostNotAllowed
@@ -37,7 +41,9 @@ public enum PluginDownload {
         let session = URLSession(configuration: configuration, delegate: Allowed(hosts: hosts), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         do {
-            let (bytes, response) = try await session.bytes(from: url)
+            var request = URLRequest(url: url)
+            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse, http.url?.scheme?.lowercased() == "https" else { return .failure(.notHTTPS) }
             guard let final = http.url, allowed(final, hosts) else { return .failure(.hostNotAllowed) }
             guard http.statusCode == 200 else { return .failure(.status(http.statusCode)) }
@@ -64,7 +70,10 @@ public enum PluginDownload {
         init(hosts: Set<String>) { self.hosts = hosts }
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
-            request.url.map { PluginDownload.allowed($0, hosts) } == true ? request : nil
+            guard request.url.map({ PluginDownload.allowed($0, hosts) }) == true else { return nil }
+            var next = request
+            next.setValue(PluginDownload.userAgent, forHTTPHeaderField: "User-Agent")
+            return next
         }
     }
 }

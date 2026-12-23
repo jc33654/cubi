@@ -15,6 +15,10 @@ private final class Routes: @unchecked Sendable {
         get { lock.lock(); defer { lock.unlock() }; return table[url] }
         set { lock.lock(); table[url] = newValue; lock.unlock() }
     }
+    /// The header fields of the request each URL was asked with, as the protocol was handed them.
+    private var asked: [String: [String: String]] = [:]
+    func note(_ url: String, _ headers: [String: String]) { lock.lock(); asked[url] = headers; lock.unlock() }
+    func headers(_ url: String) -> [String: String]? { lock.lock(); defer { lock.unlock() }; return asked[url] }
 }
 
 private final class Stub: URLProtocol, @unchecked Sendable {
@@ -24,6 +28,7 @@ private final class Stub: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url, let client else { return }
+        Routes.shared.note(url.absoluteString, request.allHTTPHeaderFields ?? [:])
         switch Routes.shared[url: url.absoluteString] {
         case .body(let data, let length):
             var headers = ["Content-Type": "application/zip"]
@@ -102,6 +107,20 @@ private func hosts(_ urls: String...) -> Set<String> { Set(urls.compactMap { URL
                                                  configuration: stubbed())
         #expect(result != .success(secret), "\(target)")
         #expect(result == .failure(.status(302)), "\(target)")
+    }
+}
+
+/// What the stub protocol is handed: the one header Cubi sets, before and after a redirect. What goes on
+/// the wire (the system adds its own Accept headers there) is not seen here.
+@Test func everyRequestCarriesCubisNameAndNothingElseOfCubis() async {
+    let h = host(), storage = host(), body = Data("x".utf8)
+    Routes.shared[url: h + "/a.zip"] = .redirect(storage + "/b.zip")
+    Routes.shared[url: storage + "/b.zip"] = .body(body, length: nil)
+    #expect(await PluginDownload.fetch(URL(string: h + "/a.zip")!, limits: .init(bytes: 1 << 20, timeout: 5), hosts: hosts(h, storage),
+                                       configuration: stubbed()) == .success(body))
+    #expect(PluginDownload.userAgent == "Cubi")
+    for url in [h + "/a.zip", storage + "/b.zip"] {
+        #expect(Routes.shared.headers(url) == ["User-Agent": "Cubi"], "\(url)")
     }
 }
 

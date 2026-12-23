@@ -50,6 +50,21 @@ private final class TagCalls: @unchecked Sendable {
     }
 }
 
+/// Holds whoever waits until the test lets go.
+private actor Gate {
+    private var open = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    func wait() async {
+        if open { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+    func release() {
+        open = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+
 @MainActor
 private func model(_ s: Scratch, _ release: SignedRelease, offline: Bool = false, calls: TagCalls = TagCalls()) -> PluginCatalogModel {
     let m = PluginCatalogModel(registry: s.registry, entries: [release.entry], offline: offline)
@@ -64,31 +79,72 @@ private func model(_ s: Scratch, _ release: SignedRelease, offline: Bool = false
 @Suite(.serialized)
 struct PluginCatalogModelTests {
     /// `--render-settings` builds an offline model: opening the page or pressing 檢查更新 never reaches GitHub.
-    /// A live one looks once, then not again for ten minutes unless asked.
-    @Test func theRenderPathNeverAsksGitHubAndTheLivePageAsksOncePerTenMinutes() async throws {
+    /// A live one asks only when the user does: not when the page comes on screen, comes back, comes back
+    /// later, or the plugins are reloaded.
+    @Test func gitHubIsAskedOnlyWhenTheUserAsksAndNeverOnTheRenderPath() async throws {
         let s = try Scratch(script: "exit 0", suite: suite)
         defer { s.cleanUp() }
         let release = try SignedRelease(s, version: "0.2.0")
         let offlineCalls = TagCalls()
         let offline = model(s, release, offline: true, calls: offlineCalls)
-        await offline.appeared()
+        offline.appeared()
         await offline.refresh()
-        #expect(offlineCalls.count == 0 && offline.latest["svc"] == nil)
+        #expect(offlineCalls.count == 0 && offline.latest["svc"] == nil && offline.checkedAt == nil)
 
         let calls = TagCalls()
         let live = model(s, release, calls: calls)
         var clock = Date(timeIntervalSince1970: 1_000_000)
         live.now = { clock }
-        await live.appeared()
-        #expect(calls.count == 1 && live.latest["svc"] == .found(PluginVersion("0.2.0")!) && live.installed["svc"] == .unknown)
-        clock += 599
-        await live.appeared()
-        #expect(calls.count == 1)
-        clock += 2
-        await live.appeared()
-        #expect(calls.count == 2)
+        live.appeared()
+        #expect(calls.count == 0 && live.latest.isEmpty && live.installed["svc"] == .unknown)
+        live.disappeared()
+        live.appeared()
+        #expect(calls.count == 0)
+        clock += 660
+        live.appeared()
+        #expect(calls.count == 0)
+        s.registry.reload()
+        live.appeared()
+        // Anything `appeared` might have started on the side gets its turn before the count is read.
+        for _ in 0..<50 { await Task.yield() }
+        #expect(calls.count == 0 && live.latest.isEmpty && live.checkedAt == nil)
+
         await live.refresh()
-        #expect(calls.count == 3)
+        #expect(calls.count == 1 && live.latest["svc"] == .found(PluginVersion("0.2.0")!) && live.checkedAt == clock)
+        await live.refresh()
+        #expect(calls.count == 2)
+    }
+
+    /// A second press while the first check is still out asks nothing more; the time shown is when a check
+    /// finished, and a new model (Cubi started again) has none.
+    @Test func aCheckUnderWayIsNotStartedTwiceAndItsTimeIsKeptUntilCubiQuits() async throws {
+        let s = try Scratch(script: "exit 0", suite: suite)
+        defer { s.cleanUp() }
+        let release = try SignedRelease(s, version: "0.2.0")
+        let calls = TagCalls(), gate = Gate()
+        let m = model(s, release, calls: calls)
+        let counted = calls.tag("v0.2.0")
+        m.tag = { repo in
+            let tag = await counted(repo)
+            await gate.wait()
+            return tag
+        }
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        m.now = { clock }
+        m.appeared()
+        let first = Task { await m.refresh() }
+        try await s.waitFor { calls.count == 1 }
+        #expect(m.isChecking && m.checkedAt == nil)
+        // Not awaited here: were a second check to start, it would wait at the gate and this would be 2.
+        let second = Task { await m.refresh() }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(calls.count == 1)
+        clock += 5
+        await gate.release()
+        await first.value
+        await second.value
+        #expect(!m.isChecking && m.checkedAt == clock && m.latest["svc"] == .found(PluginVersion("0.2.0")!))
+        #expect(model(s, release).checkedAt == nil)
     }
 
     /// The page goes (another settings page, the window closed) while a confirmation shows: it is a "no", and
@@ -98,7 +154,8 @@ struct PluginCatalogModelTests {
         defer { s.cleanUp() }
         let release = try SignedRelease(s, version: "0.2.0")
         let m = model(s, release)
-        await m.appeared()
+        m.appeared()
+        await m.refresh()
         let install = Task { await m.install("svc") }
         try await s.waitFor { if case .confirming = m.phase["svc"] { true } else { false } }
         #expect(s.registry.operating.contains("svc"))
@@ -119,8 +176,10 @@ struct PluginCatalogModelTests {
         let s = try Scratch(script: "exit 0", suite: suite)
         defer { s.cleanUp() }
         let release = try SignedRelease(s, version: "0.2.0")
-        let m = model(s, release)
-        await m.appeared()
+        let calls = TagCalls()
+        let m = model(s, release, calls: calls)
+        m.appeared()
+        await m.refresh()
         let install = Task { await m.install("svc") }
         try await s.waitFor { if case .confirming = m.phase["svc"] { true } else { false } }
         #expect(s.registry.operating == ["svc"])
@@ -129,6 +188,8 @@ struct PluginCatalogModelTests {
         await install.value
         #expect(m.message["svc"] == .success("已更新到 v0.2.0。") && s.installedVersion == "0.2.0")
         #expect(m.installed["svc"] == .current(PluginVersion("0.2.0")!) && s.registry.operating.isEmpty)
+        // The install went by the version the page showed: GitHub was asked once, by the check, not again.
+        #expect(calls.count == 1)
     }
 
     /// Nobody to ask once the page is gone: an install that reaches its confirmation then is a "no" at once.
@@ -137,7 +198,8 @@ struct PluginCatalogModelTests {
         defer { s.cleanUp() }
         let release = try SignedRelease(s, version: "0.2.0")
         let m = model(s, release)
-        await m.appeared()
+        m.appeared()
+        await m.refresh()
         m.disappeared()
         var done = false
         let install = Task { await m.install("svc"); done = true }
@@ -159,6 +221,17 @@ struct PluginCatalogModelTests {
         #expect(row(.unknown, .found(v("0.2.0"))).button == "用 v0.2.0 取代…")
         #expect(row(.changed(v("0.2.0")), .found(v("0.2.0"))).button == "換回原樣…")
         #expect(row(nil, .failed).failure?.contains("curl") == true)
+        // Before anyone has asked GitHub: what is on this Mac, and no button.
+        #expect(row(.notInstalled, .notChecked).status == "未安裝 · 還沒有查最新版本")
+        #expect(row(.unknown, .notChecked).status == "已安裝（版本不明：不是從 Cubi 裝的）· 還沒有查最新版本")
+        #expect(row(.current(v("0.1.2")), .notChecked).status == "已安裝 v0.1.2 · 還沒有查最新版本")
+        #expect(row(.changed(v("0.1.2")), .notChecked).status == "已安裝 v0.1.2，檔案在安裝後被改過 · 還沒有查最新版本")
+        #expect(row(nil, nil).status == "未安裝 · 還沒有查最新版本")
+        for installed in [PluginInstall.Installed.notInstalled, .unknown, .current(v("0.1.2")), .changed(v("0.1.2"))] {
+            #expect(row(installed, .notChecked).button == nil)
+        }
+        #expect(CatalogHeader.notice == "Cubi 不會自己查新版本。按「檢查更新」才會連到 api.github.com 查；按了安裝或更新，才會從 github.com 下載（GitHub 會轉到 release-assets.githubusercontent.com）。")
+        #expect(CatalogHeader.lastChecked(Date(timeIntervalSince1970: 1_000_000), timeZone: .gmt) == "上次檢查：1/12 13:46")
         let installing = row(.current(v("0.1.2")), .found(v("0.2.0")), .installing(v("0.2.0")))
         #expect(installing.status == "正在安裝 v0.2.0…" && installing.button == "更新到 v0.2.0…" && !installing.buttonEnabled)
         #expect(!row(.notInstalled, .found(v("0.2.0")), .downloading(v("0.2.0"))).buttonEnabled)
@@ -167,7 +240,7 @@ struct PluginCatalogModelTests {
         let sample = PluginCatalogSample.rows
         let changed = try #require(sample.first { $0.name == "範例：資料夾改過、同版" })
         #expect(changed.status == "已安裝 v0.2.0，但檔案在安裝後被改過")
-        #expect(sample.count == 18 && sample.allSatisfy { !$0.status.isEmpty })
+        #expect(sample.count == 22 && sample.allSatisfy { !$0.status.isEmpty })
         // No row says the same thing twice: a red line never opens with the status above it.
         for row in sample { #expect(!(row.failure ?? "").hasPrefix(row.status), "\(row.name)") }
         #expect(row(nil, .failed).failure?.hasPrefix("可能連不到 GitHub") == true)

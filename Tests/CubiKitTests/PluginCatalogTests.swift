@@ -74,6 +74,27 @@ private let zip = Data("PK\u{3}\u{4} a made-up zip body".utf8)
     #expect(result == .failure(.belowMinimum(PluginVersion("0.1.2")!)))
 }
 
+// The catalog Cubi ships. The keys are written out a second time here, copied from what each author
+// published, so a change to either copy fails.
+@Test func theShippedCatalogIsExactlyTheTwoPluginsAsPublished() {
+    let shipped = PluginCatalog.entries.map {
+        [$0.id, $0.name, $0.repo, $0.asset, $0.publicKey.base64EncodedString(), $0.minimumVersion.description]
+    }
+    #expect(shipped == [
+        ["lan-nudge", "LAN Nudge", "jc33654/cubi-lan-nudge", "lan-nudge.zip", "lABpe9FbtrpwmjxWyP5YZxMxbuBk3zm1z5h0ws/Iq6Q=", "0.1.2"],
+        ["sprint", "Sprint", "jc33654/cubi-sprint", "sprint.zip", "LVv42uxI57CuLVK0hDI3TEogrUF3ceZvgLnaop1xos0=", "0.2.0"],
+    ])
+}
+
+@Test func everyCatalogKeyIsA32ByteEd25519KeyAndNoIdRepeats() {
+    #expect(!PluginCatalog.entries.isEmpty)
+    for entry in PluginCatalog.entries {
+        #expect(entry.publicKey.count == 32, "\(entry.id)")
+        #expect((try? Curve25519.Signing.PublicKey(rawRepresentation: entry.publicKey)) != nil, "\(entry.id)")
+    }
+    #expect(Set(PluginCatalog.entries.map(\.id)).count == PluginCatalog.entries.count)
+}
+
 @Test func versionsAreThreeRunsOfASCIIDigitsAndCompareAsNumbers() {
     for good in ["0.1.2", "0.0.0", "10.0.0", "1.20.300", "999999999.0.1"] { #expect(PluginVersion(good)?.description == good) }
     for bad in ["", "1.2", "1.2.3.4", "v1.2.3", "1.2.3-beta", "1.2.3\n", " 1.2.3", "1..3", "1.2.x", "+1.2.3", "-1.2.3",

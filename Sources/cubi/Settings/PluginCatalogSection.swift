@@ -19,6 +19,20 @@ struct CatalogRowDisplay: Equatable {
     var confirm: Confirm?
 }
 
+/// The block's first line: when Cubi goes to GitHub, and when it last did.
+enum CatalogHeader {
+    static let notice = "Cubi 不會自己查新版本。按「檢查更新」才會連到 api.github.com 查；按了安裝或更新，才會從 github.com 下載（GitHub 會轉到 release-assets.githubusercontent.com）。"
+    static let check = "檢查更新"
+
+    static func lastChecked(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = timeZone
+        format.dateFormat = "M/d HH:mm"
+        return "上次檢查：" + format.string(from: date)
+    }
+}
+
 /// Where the 從 Cubi 安裝 block gets its rows: the app's model, an offline one (`--render-settings`), or the sample.
 enum PluginCatalogSource {
     case model(PluginCatalogModel)
@@ -62,7 +76,7 @@ extension CatalogRowDisplay {
         case .idle: break
         }
         switch latest ?? .notChecked {
-        case .notChecked: row.status = "還沒有查最新版本"
+        case .notChecked: row.status = notCheckedStatus(installed ?? .notInstalled)
         case .checking: row.status = "正在查最新版本…"
         case .failed:
             row.status = "查不到最新版本"
@@ -74,6 +88,17 @@ extension CatalogRowDisplay {
             (row.status, row.button) = idleStatus(installed ?? .notInstalled, v)
         }
         return row
+    }
+
+    /// What is on this Mac, before GitHub has been asked.
+    private static func notCheckedStatus(_ installed: PluginInstall.Installed) -> String {
+        let notChecked = "還沒有查最新版本"
+        switch installed {
+        case .notInstalled: return "未安裝 · \(notChecked)"
+        case .unknown: return "已安裝（版本不明：不是從 Cubi 裝的）· \(notChecked)"
+        case .current(let h): return "已安裝 v\(h) · \(notChecked)"
+        case .changed(let h): return "已安裝 v\(h)，檔案在安裝後被改過 · \(notChecked)"
+        }
     }
 
     private static func idleStatus(_ installed: PluginInstall.Installed, _ v: PluginVersion) -> (status: String, button: String?) {
@@ -176,14 +201,17 @@ struct PluginCatalogSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Said only when it is so: with nothing in the catalog, the page never reaches GitHub.
+            // Said only when it is so: with nothing in the catalog there is nothing to check.
             if hasEntries {
                 HStack {
-                    Text("打開這一頁時，Cubi 會連到 api.github.com 查最新版本（10 分鐘內不重查）；按了安裝或更新，才會從 github.com 下載。")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(CatalogHeader.notice).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    if case .model(let model) = source {
-                        Button("檢查更新") { Task { await model.refresh() } }.disabled(model.offline)
+                    switch source {
+                    case .sample:
+                        Text(PluginCatalogSample.lastChecked).foregroundStyle(.secondary).fixedSize()
+                    case .model(let model):
+                        if let at = model.checkedAt { Text(CatalogHeader.lastChecked(at)).foregroundStyle(.secondary).fixedSize() }
+                        Button(CatalogHeader.check) { Task { await model.refresh() } }.disabled(model.offline || model.isChecking)
                     }
                 }
                 .font(.system(size: 11))
@@ -204,7 +232,7 @@ struct PluginCatalogSection: View {
                 }
             }
         }
-        .task { if case .model(let model) = source { await model.appeared() } }
+        .task { if case .model(let model) = source { model.appeared() } }
         .onDisappear { if case .model(let model) = source { model.disappeared() } }
     }
 }

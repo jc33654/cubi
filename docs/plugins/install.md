@@ -9,7 +9,14 @@
 
 ## 從 Cubi 安裝與更新（experimental）
 
-**現況**：Cubi 的目錄目前是空的（`Sources/CubiKit/PluginCatalog.swift#entries`）。所以設定 › 插件的「從 Cubi 安裝」區塊只會顯示「目前沒有可以從 Cubi 安裝或更新的套件。」，也不會連網。在目錄有東西之前，請照各套件 README 用 curl 安裝。
+**現況**：目錄有兩個套件（`Sources/CubiKit/PluginCatalog.swift#entries`）：
+
+| id | repo | 檔名 | 最低版本 |
+|---|---|---|---|
+| `lan-nudge` | `jc33654/cubi-lan-nudge` | `lan-nudge.zip` | 0.1.2 |
+| `sprint` | `jc33654/cubi-sprint` | `sprint.zip` | 0.2.0 |
+
+最低版本是第一個帶簽章檔的版本。沒有簽章檔的版本（更早的版本，或套件剛發版、作者還沒把 `.sig` 加到 Release 的那段時間）按安裝會看到「下載失敗：GitHub 回應 404，這一版可能沒有附上 Cubi 要的檔案或簽章。」，什麼都不會裝，已經裝好的照舊。照各套件 README 用 curl 安裝照舊可以。
 
 - **只裝目錄裡的套件**：
   - 目錄編在 Cubi 裡，每個套件一筆，寫明 id、GitHub repo、檔名、Ed25519 公鑰，以及最低可接受的版本（`PluginCatalog.swift#Entry`）。
@@ -56,10 +63,15 @@
 - **沒裝完的殘留**：Cubi 啟動時會檢查 `Application Support/cubi/.install-*`。如果套件資料夾不見了，就把暫存資料夾裡原本的版本放回去；其餘的整個移到垃圾桶，並寫 log（`PluginInstaller.swift#recoverInterruptedInstalls`）。
 - **設定頁**（設定 › 插件 › 從 Cubi 安裝）：
   - **什麼時候連網**：
-    - 打開插件分頁時，向 api.github.com 查各目錄套件的最新版，10 分鐘內再打開不重查；按「檢查更新」一定會查（`Sources/cubi/Plugins/PluginCatalogModel.swift#appeared`、`PluginCatalogModel.swift#refresh`）。
-    - 按了安裝或更新，才會從 github.com 下載。
-    - 目錄是空的時候不連網，也不顯示會連網的那句說明（`Sources/cubi/Settings/PluginCatalogSection.swift#hasEntries`）。
-    - 不在背景連網。
+    - 只有兩種時候，都是你按了才發生：
+      - 按「檢查更新」（查不到時那一列的「再查一次」是同一件事）：向 api.github.com 查各目錄套件的最新版（`Sources/cubi/Plugins/PluginCatalogModel.swift#refresh`）。查詢進行中這顆按鈕不能按。
+      - 按安裝或更新：從 github.com 下載 zip 與 `.sig`，GitHub 會轉到 release-assets.githubusercontent.com。裝的是頁面上顯示的那一版，不會再向 api.github.com 查一次（`PluginCatalogModel.swift#install`）。
+    - 打開設定、打開或切到插件分頁、按「重新載入」都不連網，也不在背景連網（`PluginCatalogModel.swift#appeared`）。沒查過的時候，每一列只寫這台 Mac 上裝了什麼，加上「還沒有查最新版本」，沒有安裝按鈕。
+    - 查到的結果留到 Cubi 結束，不存檔；按鈕旁寫著上次檢查的時間。重開 Cubi 之後要再按一次。
+    - 每次真的去查，`~/Library/Logs/cubi.log` 會多一行 `catalog: check latest`。
+    - **送出什麼**：查最新版是對 `https://api.github.com/repos/<repo>/releases/latest` 的 GET，沒有內容（body）。網址只有目錄寫死的 repo，沒有 Cubi 的版本、已裝套件的版本，也沒有這台電腦或使用者的任何資料（`PluginInstall.swift#latestTag`）。Cubi 只設一個標頭 `User-Agent: Cubi`，不含版本，轉址之後也是（`PluginDownload.swift#userAgent`、`PluginDownload.swift#Allowed`）；不登入、不留 cookie 與快取（`PluginDownload.swift#fetch`）。其餘標頭（Accept、Accept-Language、Accept-Encoding）由 macOS 的網路元件自己帶，Cubi 沒有固定，所以 GitHub 看得到語言偏好。測試驗的是 Cubi 交給系統的請求；線路上實際送出的內容沒有實測過。GitHub 跟任何網站一樣看得到你的 IP，這是一般的網路行為，不是 Cubi 送出的資料。
+    - 查不到時（離線，或被 GitHub 擋了，這兩種 Cubi 分不出來）那一列顯示「查不到最新版本」與「再查一次」，已經裝好的套件不受影響。
+    - 目錄是空的話（出貨的 Cubi 不是）連「檢查更新」與那句說明都不顯示（`Sources/cubi/Settings/PluginCatalogSection.swift#hasEntries`）。
   - **每一列**：顯示已安裝的版本、GitHub 上的最新版，以及能做的事：安裝、更新、用驗證過的版本取代、換回原樣，或不降版。每種狀態的文字見 `PluginCatalogSection.swift#make`。
   - **確認內容**：
     - 展開在那一列，列出 manifest 宣告的每個指令與背景服務的完整命令列、受限 session 可直接執行的指令、reveal、builtins 等，並寫明「Cubi 不檢查套件會不會連網」。

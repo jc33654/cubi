@@ -69,7 +69,7 @@
     - 打開設定、打開或切到插件分頁、按「重新載入」都不連網，也不在背景連網（`PluginCatalogModel.swift#appeared`）。沒查過的時候，每一列只寫這台 Mac 上裝了什麼，加上「還沒有查最新版本」，沒有安裝按鈕。
     - 查到的結果留到 Cubi 結束，不存檔；按鈕旁寫著上次檢查的時間。重開 Cubi 之後要再按一次。
     - 每次真的去查，`~/Library/Logs/cubi.log` 會多一行 `catalog: check latest`。
-    - **送出什麼**：查最新版是對 `https://api.github.com/repos/<repo>/releases/latest` 的 GET，沒有內容（body）。網址只有目錄寫死的 repo，沒有 Cubi 的版本、已裝套件的版本，也沒有這台電腦或使用者的任何資料（`PluginInstall.swift#latestTag`）。Cubi 只設一個標頭 `User-Agent: Cubi`，不含版本，轉址之後也是（`PluginDownload.swift#userAgent`、`PluginDownload.swift#Allowed`）；不登入、不留 cookie 與快取（`PluginDownload.swift#fetch`）。其餘標頭（Accept、Accept-Language、Accept-Encoding）由 macOS 的網路元件自己帶，Cubi 沒有固定，所以 GitHub 看得到語言偏好。測試驗的是 Cubi 交給系統的請求；線路上實際送出的內容沒有實測過。GitHub 跟任何網站一樣看得到你的 IP，這是一般的網路行為，不是 Cubi 送出的資料。
+    - **送出什麼**：查最新版是對 `https://api.github.com/repos/<repo>/releases/latest` 的 GET，沒有內容（body）。網址只有目錄寫死的 repo，沒有 Cubi 的版本、已裝套件的版本，也沒有這台電腦或使用者的任何資料（`PluginInstall.swift#latestTag`）。Cubi 只設一個標頭 `User-Agent: Cubi`，不含版本，轉址之後也是（`PluginDownload.swift#userAgent`、`PluginDownload.swift#Allowed`）；不登入、不留 cookie 與快取（`PluginDownload.swift#fetch`）。其餘標頭（Accept、Accept-Language、Accept-Encoding）由 macOS 的網路元件自己帶，Cubi 沒有固定，所以 GitHub 看得到語言偏好。測試驗的是 Cubi 交給系統的請求。線路上實際送出的內容量過一次（2026-12-28，一台 macOS 26）：把「只允許 https」的檢查放寬的改裝建置，對本機的明文接收端送直達與轉址共三個請求，那一次每一個請求看到的都是六個標頭：`User-Agent: Cubi`、Host、Accept、Accept-Language、Accept-Encoding、Connection，沒有別的。沒有量到的：出貨的 Cubi 對 GitHub 的加密連線送出的是不是一樣。GitHub 跟任何網站一樣看得到你的 IP，這是一般的網路行為，不是 Cubi 送出的資料。
     - 查不到時（離線，或被 GitHub 擋了，這兩種 Cubi 分不出來）那一列顯示「查不到最新版本」與「再查一次」，已經裝好的套件不受影響。
     - 目錄是空的話（出貨的 Cubi 不是）連「檢查更新」與那句說明都不顯示（`Sources/cubi/Settings/PluginCatalogSection.swift#hasEntries`）。
   - **每一列**：顯示已安裝的版本、GitHub 上的最新版，以及能做的事：安裝、更新、用驗證過的版本取代、換回原樣，或不降版。每種狀態的文字見 `PluginCatalogSection.swift#make`。

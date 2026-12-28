@@ -18,7 +18,7 @@
 
 ### 開發
 
-- `make probe` 建出內嵌自己 bundle id 的 cubi，`--probe-present` 與新的 `--probe-companion` 只能從它執行。`--probe-present` 從它執行不會搶走前景；`--probe-companion` 還沒有實際跑過。見 [development.md](development.md)。
+- `make probe` 建出內嵌自己 bundle id 的 cubi，`--probe-present` 與新的 `--probe-companion` 只能從它執行。`--probe-present` 從它執行：點確認才消失的浮層實跑過一次，上螢幕後成為前景 app（原因沒有查出來），自己消失的沒有量過；`--probe-companion` 還沒有實際跑過。見 [development.md](development.md)。
 - 套件簽名鑰匙的腳本 `scripts/plugin-key.swift`，見 [plugin-signing.md](plugin-signing.md)。
 
 ## v0.3.0（2026-12-10）

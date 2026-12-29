@@ -171,7 +171,7 @@ struct CompanionInputTests {
     /// next check brings typing back once (the reviewer's: without forgetting it never would).
     @Test func stoppedHeldOrShownAgainTheNextCheckBringsTypingBack() throws {
         for stop in ["suspend", "stop", "reaction", "reduce motion", "recolour"] {
-            let c = Companions(defaults: nil, showsWindows: false)
+            let c = Companions(defaults: nil, showsWindows: false, reduceMotion: { false })
             c.ask("p", name: "Plugin", show: true, color: nil)
             let pet = try #require(c.pets["p"])
             var started = 0
@@ -237,7 +237,7 @@ struct CompanionInputTests {
     }
 
     @Test func withReduceMotionNothingIsAdded() throws {
-        let c = Companions(defaults: nil, showsWindows: false)
+        let c = Companions(defaults: nil, showsWindows: false, reduceMotion: { false })
         c.ask("p", name: "Plugin", show: true, color: nil)
         let pet = try #require(c.pets["p"])
         pet.setReduceMotion(true)

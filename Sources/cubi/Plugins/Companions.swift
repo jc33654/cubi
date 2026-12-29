@@ -27,6 +27,9 @@ final class Companions: CompanionStage, Suspending {
     private var anchors: [String: String]
     /// false: the cats are made and moved but their windows never ordered in (a test).
     private let showsWindows: Bool
+    /// Reduce Motion, asked when a cat is made and when the system says it changed: the system's, or a
+    /// test's own (its cats then move or stand whatever the machine it runs on is set to).
+    private let reduceMotion: () -> Bool
 
     private struct Paced {
         var pace = CompanionPace()
@@ -35,9 +38,11 @@ final class Companions: CompanionStage, Suspending {
     }
 
     /// `defaults` nil: where they were left is kept only while this runs (a probe).
-    init(defaults: UserDefaults? = .standard, showsWindows: Bool = true) {
+    init(defaults: UserDefaults? = .standard, showsWindows: Bool = true,
+         reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
         self.defaults = defaults
         self.showsWindows = showsWindows
+        self.reduceMotion = reduceMotion
         anchors = defaults?.dictionary(forKey: Self.anchorsKey) as? [String: String] ?? [:]
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                                 object: nil, queue: .main) { [weak self] _ in
@@ -46,8 +51,9 @@ final class Companions: CompanionStage, Suspending {
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
                                                                            object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                self?.pets.values.forEach { $0.setReduceMotion(reduce) }
+                guard let self else { return }
+                let reduce = self.reduceMotion()
+                self.pets.values.forEach { $0.setReduceMotion(reduce) }
             }
         })
     }
@@ -93,7 +99,7 @@ final class Companions: CompanionStage, Suspending {
             return
         }
         let saved = anchors[id].map(NSPointFromString)
-        let pet = Pet(id: id, name: asked.name, color: color)
+        let pet = Pet(id: id, name: asked.name, color: color, reduceMotion: reduceMotion())
         pet.place(saved: saved, taken: pets.values.map(\.rect))
         pet.onMoved = { [weak self] in self?.remember(id, $0) }
         pet.onDoubleClick = { [weak self] in self?.open(id) }

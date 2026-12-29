@@ -12,11 +12,13 @@ import QuartzCore
 
 private let suiteName = "cc.dotdot.cubi.tests.companions"
 
+/// `reduceMotion` is the test's own, never the machine's: where Reduce Motion is on (GitHub's runner, as
+/// far as its failures tell), every test here that says a cat moves would fail.
 @MainActor
-private func keeper() -> Companions {
+private func keeper(reduceMotion: Bool = false) -> Companions {
     let defaults = UserDefaults(suiteName: suiteName)!
     defaults.removePersistentDomain(forName: suiteName)
-    return Companions(defaults: defaults, showsWindows: false)
+    return Companions(defaults: defaults, showsWindows: false, reduceMotion: { reduceMotion })
 }
 
 /// Each motion waiting for its next start: the cat moves.
@@ -103,6 +105,29 @@ struct CompanionsTests {
         c.resume()
         #expect(going(pet.layers))
         c.hide("p")
+    }
+
+    /// Reduce Motion on when the cat is called up: it stands still from the start, a lock and an unlock do
+    /// not set it moving, and a recoloured one stands too. The keeper asks when the cat is made, not before.
+    @Test func calledUpWithReduceMotionOnTheCatStandsStillFromTheStart() throws {
+        var reduce = false
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let c = Companions(defaults: defaults, showsWindows: false, reduceMotion: { reduce })
+        reduce = true
+        c.ask("p", name: "Plugin", show: true, color: nil)
+        let pet = try #require(c.pets["p"])
+        #expect(pet.model.reduceMotion && !pet.layers.running && still(pet.layers))
+        c.suspend()
+        c.resume()
+        #expect(!pet.layers.running && still(pet.layers))
+        pet.recolor(SessionPalette.colors[4])
+        #expect(!pet.layers.running && still(pet.layers))
+        reduce = false
+        c.ask("q", name: "Other", show: true, color: nil)
+        #expect(going(try #require(c.pets["q"]).layers) && !pet.layers.running)
+        c.hide("p")
+        c.hide("q")
     }
 
     @Test func reduceMotionStandsTheCatStillAndOffAgainItMoves() throws {
@@ -243,7 +268,7 @@ struct CompanionsTests {
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         defaults.set(["p": NSStringFromPoint(CGPoint(x: 10, y: 20)), "q": NSStringFromPoint(CGPoint(x: 30, y: 40))], forKey: Companions.anchorsKey)
-        let c = Companions(defaults: defaults, showsWindows: false)
+        let c = Companions(defaults: defaults, showsWindows: false, reduceMotion: { false })
         c.prune(keeping: ["p"])
         #expect((defaults.dictionary(forKey: Companions.anchorsKey) as? [String: String])?.keys.sorted() == ["p"])
         defaults.removePersistentDomain(forName: suiteName)

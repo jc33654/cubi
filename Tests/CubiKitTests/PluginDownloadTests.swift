@@ -88,11 +88,13 @@ private func hosts(_ urls: String...) -> Set<String> { Set(urls.compactMap { URL
     #expect(PluginDownload.allowed(URL(string: "https://github.com:443/a.zip")!, PluginDownload.githubHosts))
 }
 
+// The 30 s in the redirect tests is only how long a stuck answer may hold a test: every answer expected
+// here comes at once, none is a timeout. (It was 5; on a CI runner one of these once had no answer by then.)
 @Test func aRedirectIsFollowedOnlyToHTTPSOnTheList() async {
     let h = host(), storage = host(), body = Data("from storage".utf8)
     Routes.shared[url: h + "/latest.zip"] = .redirect(storage + "/a.zip")
     Routes.shared[url: storage + "/a.zip"] = .body(body, length: nil)
-    #expect(await PluginDownload.fetch(URL(string: h + "/latest.zip")!, limits: .init(bytes: 1 << 20, timeout: 5), hosts: hosts(h, storage),
+    #expect(await PluginDownload.fetch(URL(string: h + "/latest.zip")!, limits: .init(bytes: 1 << 20, timeout: 30), hosts: hosts(h, storage),
                                        configuration: stubbed()) == .success(body))
 
     let secret = Data("must not be fetched".utf8)
@@ -103,7 +105,7 @@ private func hosts(_ urls: String...) -> Set<String> { Set(urls.compactMap { URL
     for target in [plain, other] {
         let from = h + "/to-\(UUID().uuidString).zip"
         Routes.shared[url: from] = .redirect(target)
-        let result = await PluginDownload.fetch(URL(string: from)!, limits: .init(bytes: 1 << 20, timeout: 5), hosts: hosts(h),
+        let result = await PluginDownload.fetch(URL(string: from)!, limits: .init(bytes: 1 << 20, timeout: 30), hosts: hosts(h),
                                                  configuration: stubbed())
         #expect(result != .success(secret), "\(target)")
         #expect(result == .failure(.status(302)), "\(target)")
@@ -116,7 +118,7 @@ private func hosts(_ urls: String...) -> Set<String> { Set(urls.compactMap { URL
     let h = host(), storage = host(), body = Data("x".utf8)
     Routes.shared[url: h + "/a.zip"] = .redirect(storage + "/b.zip")
     Routes.shared[url: storage + "/b.zip"] = .body(body, length: nil)
-    #expect(await PluginDownload.fetch(URL(string: h + "/a.zip")!, limits: .init(bytes: 1 << 20, timeout: 5), hosts: hosts(h, storage),
+    #expect(await PluginDownload.fetch(URL(string: h + "/a.zip")!, limits: .init(bytes: 1 << 20, timeout: 30), hosts: hosts(h, storage),
                                        configuration: stubbed()) == .success(body))
     #expect(PluginDownload.userAgent == "Cubi")
     for url in [h + "/a.zip", storage + "/b.zip"] {
